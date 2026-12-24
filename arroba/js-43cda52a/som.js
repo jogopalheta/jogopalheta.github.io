@@ -88,7 +88,7 @@ let voz = null;
 let dub = null; const noClaude = () => !!(window.claude && window.claude.use);
 export function preparaDub() {
   if (dub) return dub; if (!ctx || noClaude()) return Promise.reject(Error('sem dublagem'));
-  dub = fetch('dados/dub.json').then(r => r.json()).then(cfg => { const a = new Audio(); a.crossOrigin = 'anonymous'; a.preload = 'auto'; a.src = cfg.voz; const g = ctx.createGain(); g.gain.value = 0; ctx.createMediaElementSource(a).connect(g); g.connect(mestre); return { cfg, a, g }; });
+  dub = fetch('dados/dub.json?43cda52a').then(r => r.json()).then(cfg => { const a = new Audio(); a.crossOrigin = 'anonymous'; a.preload = 'auto'; a.src = cfg.voz; const g = ctx.createGain(); g.gain.value = 0; ctx.createMediaElementSource(a).connect(g); g.connect(mestre); return { cfg, a, g }; });
   dub.catch(() => { dub = null; }); return dub;
 }
 function falaDub(chave, fim) { // devolve false se a dublagem nao estiver disponivel

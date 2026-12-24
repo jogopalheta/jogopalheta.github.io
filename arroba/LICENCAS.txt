@@ -83,3 +83,6 @@ MIT License. Copyright (c) 2015 Michelle Bu and Eric Zhang, http://peerjs.com
 
 == Versilian Community Sample Library e Roda (sons) ==
 CC0 1.0. https://github.com/sgossner/VCSL  https://github.com/pkied/Roda-CT-pack
+
+== Dublagem e canto ==
+Vozes de inteligencia artificial feitas no Creative Claw (Gemini 3.8 Flash TTS e ElevenLabs v4). Canto por Mureka V9.6, letra escrita para o jogo. Voz reserva: Kokoro-82M.

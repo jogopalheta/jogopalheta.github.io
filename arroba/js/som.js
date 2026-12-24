@@ -10,7 +10,7 @@ export function ligar() {
   mestre = ctx.createGain(); mestre.gain.value = cfg.som ? .8 : 0; compr = ctx.createDynamicsCompressor(); compr.threshold.value = -14; compr.ratio.value = 3; mestre.connect(compr); compr.connect(ctx.destination);
   const bus = (v) => { const g = ctx.createGain(); g.gain.value = v; g.connect(mestre); return g; }; musBus = bus(.5); sfxBus = bus(.9); ambBus = bus(.55);
   ruidoBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = ruidoBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  eco = ctx.createConvolver(); const n = Math.floor(ctx.sampleRate * 2.8), b = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const x = b.getChannelData(c); for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.4); } eco.buffer = b; const eg = ctx.createGain(); eg.gain.value = .5; eco.connect(eg); eg.connect(mestre); amostras();
+  eco = ctx.createConvolver(); const n = Math.floor(ctx.sampleRate * 2.8), b = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const x = b.getChannelData(c); for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.4); } eco.buffer = b; const eg = ctx.createGain(); eg.gain.value = .5; eco.connect(eg); eg.connect(mestre); amostras(); preparaDub().catch(() => { });
 }
 const env = (g, t, a, pico, q) => { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(pico, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + q); };
 function ruido(t, dur, f, q, pico, tipo = 'bandpass', bus = sfxBus, ate, rev = 0) { const s = ctx.createBufferSource(); s.buffer = ruidoBuf; s.playbackRate.value = .7 + Math.random() * .6; const k = ctx.createBiquadFilter(); k.type = tipo; k.frequency.setValueAtTime(f, t); if (ate) k.frequency.exponentialRampToValueAtTime(ate, t + dur); k.Q.value = q; const g = ctx.createGain(); env(g, t, .004, pico, dur); s.connect(k); k.connect(g); g.connect(bus); if (rev) { const r = ctx.createGain(); r.gain.value = rev; g.connect(r); r.connect(eco); } s.start(t, Math.random()); s.stop(t + dur + .05); }
@@ -62,12 +62,12 @@ const PENTA = [0, 3, 5, 7, 10]; let mus = null;
 // Trilha montada com instrumentos gravados (tools/trilha.py): nyunga nyunga de Mocambique, congas, agogo, palmas e chocalho da VCSL (CC0) e berimbau do pacote Roda (CC0).
 const bufs = {}; let dur = null; const carrega = (u) => bufs[u] || (bufs[u] = fetch(u).then(r => { if (!r.ok) throw Error(u); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)));
 export function amostras() { if (!ctx) return; for (const n of ['grave', 'agudo', 'palma', 'agogo', 'berimbau', 'couro']) carrega('sons/' + n + '.mp3').then(b => { AM[n] = b; }).catch(() => { }); }
-const GANHO = { trabalho: .75, luto: 1, calma: 1, livre: .95, tensao: 1.05, madrugada: .7, canto: .8 };
+const GANHO = { trabalho: .75, luto: 1, calma: 1, livre: .95, tensao: 1.05, madrugada: .7, canto: .6 };
 const nota = (g) => 146.83 * Math.pow(2, (PENTA[((g % 5) + 5) % 5] + 12 * Math.floor(g / 5)) / 12);
 export function musica(tipo) {
   if (!ctx || (mus && mus.tipo === tipo)) return; if (mus) { const m = mus; clearInterval(m.i); m.g.gain.setTargetAtTime(.0001, agora(), .9); setTimeout(() => { m.n.forEach(x => { try { x.stop(); } catch (e) { } }); m.g.disconnect(); }, 5000); mus = null; }
   if (!tipo) return; const g = ctx.createGain(); g.gain.value = .0001; g.gain.setTargetAtTime(1, agora(), 1.5); g.connect(musBus); const n = [];
-  if (GANHO[tipo]) { const eu = mus = { tipo, g, n, i: 0 }; const reserva = () => { if (mus === eu) { mus = null; if (tipo === 'canto') musica('calma'); else sintetica(tipo); } }; (dur ? Promise.resolve(dur) : fetch('dados/musica.json').then(r => r.json()).then(d => (dur = d))).then(d => carrega('musica/' + tipo + '.mp3').then(b => { if (mus !== eu) return; const s = ctx.createBufferSource(); s.buffer = b; if (d[tipo]) { s.loop = true; s.loopStart = .08; s.loopEnd = .08 + d[tipo]; } else s.onended = () => { if (mus === eu) musica('calma'); }; const v = ctx.createGain(); v.gain.value = GANHO[tipo] * 1.5; s.connect(v); v.connect(g); s.start(); n.push(s); })).catch(reserva); return; }
+  if (GANHO[tipo]) { const eu = mus = { tipo, g, n, i: 0 }; const reserva = () => { if (mus === eu) { mus = null; if (tipo === 'canto') musica('calma'); else sintetica(tipo); } }; (dur ? Promise.resolve(dur) : fetch('dados/musica.json').then(r => r.json()).then(d => (dur = d))).then(d => (tipo === 'canto' ? preparaDub().then(q => carrega(q.cfg.canto)) : carrega('musica/' + tipo + '.mp3')).then(b => { if (mus !== eu) return; const s = ctx.createBufferSource(); s.buffer = b; if (d[tipo]) { s.loop = true; s.loopStart = .08; s.loopEnd = .08 + d[tipo]; } else s.onended = () => { if (mus === eu) musica('calma'); }; const v = ctx.createGain(); v.gain.value = GANHO[tipo] * 1.5; s.connect(v); v.connect(g); s.start(); n.push(s); })).catch(reserva); return; }
   sintetica(tipo, g, n);
 }
 function sintetica(tipo, g, n) {
@@ -84,14 +84,36 @@ function sintetica(tipo, g, n) {
 }
 // ---------- narracao (ideia do voice.js do Anjo de Tinta: grava primeiro, voz do navegador se faltar) ----------
 let voz = null;
+// Dublagem: um audio so, com o tempo de cada fala em dados/dub.json. Se nao abrir, entram as gravacoes de voz/.
+let dub = null; const noClaude = () => !!(window.claude && window.claude.use);
+export function preparaDub() {
+  if (dub) return dub; if (!ctx || noClaude()) return Promise.reject(Error('sem dublagem'));
+  dub = fetch('dados/dub.json').then(r => r.json()).then(cfg => { const a = new Audio(); a.crossOrigin = 'anonymous'; a.preload = 'auto'; a.src = cfg.voz; const g = ctx.createGain(); g.gain.value = 0; ctx.createMediaElementSource(a).connect(g); g.connect(mestre); return { cfg, a, g }; });
+  dub.catch(() => { dub = null; }); return dub;
+}
+function falaDub(chave, fim) { // devolve false se a dublagem nao estiver disponivel
+  return preparaDub().then(({ cfg, a, g }) => new Promise((ok, no) => {
+    const t = cfg.t[chave]; if (!t || a.error) return no(Error('sem fala')); const lim = setTimeout(() => sai(Error('demorou')), 7000);
+    const sai = (e) => { clearTimeout(lim); a.removeEventListener('seeked', toca); a.removeEventListener('error', erro); if (e) { a.pause(); no(e); } };
+    const erro = () => sai(Error('audio'));
+    const toca = () => a.play().then(() => { sai(); g.gain.cancelScheduledValues(0); g.gain.setTargetAtTime(t[2], agora(), .015); ok({ a, g, ate: t[1] }); }, sai);
+    a.addEventListener('error', erro); a.addEventListener('seeked', toca); g.gain.cancelScheduledValues(0); g.gain.value = 0; a.pause(); const vai = () => { a.currentTime = t[0]; }; a.readyState ? vai() : a.addEventListener('loadedmetadata', vai, { once: true });
+  }));
+}
 export function calar() { if (voz) { voz.pause(); voz.fim && voz.fim(); voz = null; } if (musBus) musBus.gain.setTargetAtTime(.5, agora(), .4); }
 export function narrar(chave, texto) { // promessa: termina com a fala (ou no tempo de leitura)
   calar(); const leitura = 1600 + texto.length * 62;
   if (!cfg.voz || !cfg.som) return new Promise(ok => setTimeout(ok, leitura));
   return new Promise(ok => {
     let feito = false; const fim = () => { if (feito) return; feito = true; if (musBus) musBus.gain.setTargetAtTime(.5, agora(), .6); ok(); };
-    const a = new Audio('voz/' + chave + '.mp3'); voz = a; a.fim = fim; a.volume = 1; if (musBus) musBus.gain.setTargetAtTime(.2, agora(), .2);
-    a.onended = () => setTimeout(fim, 450); a.onerror = () => setTimeout(fim, leitura); a.play().catch(() => setTimeout(fim, leitura));
+    const vez = voz = { pause() { this.fora = true; }, play: () => Promise.resolve(), fim }; if (musBus) musBus.gain.setTargetAtTime(.2, agora(), .2);
+    falaDub(chave).then(({ a, g, ate }) => {
+      if (voz !== vez || feito) { a.pause(); return; } const eu = voz = { pause: () => a.pause(), play: () => a.play(), fim: () => { clearInterval(iv); fim(); } };
+      const iv = setInterval(() => { if (voz !== eu) { clearInterval(iv); return; } if (a.currentTime >= ate - .05 || a.ended) { clearInterval(iv); g.gain.setTargetAtTime(0, agora(), .02); setTimeout(() => { if (voz === eu) a.pause(); }, 90); setTimeout(fim, 350); } }, 30);
+    }, () => {
+      if (voz !== vez || feito) return; const a = new Audio('voz/' + chave + '.mp3'); voz = a; a.fim = fim; a.volume = 1;
+      a.onended = () => setTimeout(fim, 450); a.onerror = () => setTimeout(fim, leitura); a.play().catch(() => setTimeout(fim, leitura));
+    });
   });
 }
 export function pausarTudo(p) { if (ctx) p ? ctx.suspend() : ctx.resume(); if (voz) p ? voz.pause() : voz.play().catch(() => { }); }

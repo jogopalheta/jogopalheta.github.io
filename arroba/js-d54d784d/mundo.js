@@ -120,7 +120,7 @@ const FR = new THREE.Frustum(), PM = new THREE.Matrix4();
 // Plantacao grande: so vai para a placa de video o que aparece, e longe usa a versao leve.
 class Campo {
   constructor(geo, mat, n, op) {
-    this.n = n; this.base = new Float32Array(n * 16); this.cor = op.tons ? new Float32Array(n * 3) : null; this.vivo = new Uint8Array(n).fill(1); this.sujo = true; this.lon = op.lon || 16; this.max = op.max || 400;
+    this.n = n; this.base = new Float32Array(n * 16); this.cor = op.tons ? new Float32Array(n * 3) : null; this.vivo = new Uint8Array(n).fill(1); this.sujo = true; this.lon = op.lon || 16; this.max = op.max || 400; this.sombra = !!op.sombra;
     const cria = (g, som) => { const m = new THREE.InstancedMesh(g, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (this.cor) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); } m.frustumCulled = false; m.receiveShadow = true; m.castShadow = som; m.count = 0; m.campo = this; return m; };
     this.a = cria(geo, !!op.sombra); this.b = op.longe ? cria(op.longe, false) : null; geo.computeBoundingSphere(); this.raio = geo.boundingSphere.radius + geo.boundingSphere.center.length() * .5 + .4;
   }
@@ -135,6 +135,7 @@ class Campo {
     const fim = (m, n) => { m.count = n; m.visible = n > 0; const t = m.instanceMatrix; t.clearUpdateRanges(); t.addUpdateRange(0, n * 16); t.needsUpdate = true; if (this.cor) { const c = m.instanceColor; c.clearUpdateRanges(); c.addUpdateRange(0, n * 3); c.needsUpdate = true; } }; fim(A, na); if (this.b) fim(L, nb); this.sujo = false;
   }
 }
+const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vD = new THREE.Vector3();
 export class Cena {
   constructor() {
     this.campos = []; this.ult = { p: new THREE.Vector3(1e9, 0, 0), q: new THREE.Quaternion(), f: 0, fov: 0 };
@@ -191,8 +192,13 @@ export class Cena {
     const p = g.attributes.position; this.passo.push((dt, t) => { for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(p.getX(i) * 1.7 + t * 1.6) * .022 + Math.sin(p.getZ(i) * 2.3 - t * 2.1 + p.getX(i)) * .02); p.needsUpdate = true; }); return m;
   }
   update(dt, cam) {
-    this.t += dt; vento.anda(this.t); this.passo.forEach(f => f(dt, this.t)); this.vivos.forEach(v => v.update(dt)); this.ceu.position.copy(cam.position);
-    this.sol.target.position.copy(this.foco); this.sol.position.copy(this.uni.dir.value).multiplyScalar(45).add(this.foco);
+    this.t += dt; vento.anda(this.t); this.passo.forEach(f => f(dt, this.t)); this.nq = (this.nq || 0) + 1; cam.getWorldDirection(vA); const cx = cam.position.x, cz = cam.position.z;
+    // quem esta longe ou atras da camera atualiza em quadros alternados, com o tempo somado: ninguem percebe e sobra folga
+    this.vivos.forEach((v, i) => { const novo = v.dtA == null; v.dtA = (v.dtA || 0) + dt; const o = v.obj.position, dx = o.x - cx, dz = o.z - cz, d = dx * dx + dz * dz, tras = dx * vA.x + dz * vA.z < -1.5; const cada = v.principal || (d < 170 && !tras) ? 1 : tras && d > 30 ? 4 : d > 900 ? 3 : 2; if (cada > 1 && !novo && (this.nq + i) % cada) return; const t = v.dtA; v.dtA = 0; v.update(t); });
+    this.ceu.position.copy(cam.position);
+    // a sombra acompanha a pessoa de ponto em ponto do mapa (como no CSM do three.js): a borda nao treme enquanto ela anda
+    const D = this.uni.dir.value, k = this.sol.shadow, tx = (k.camera.right - k.camera.left) / k.mapSize.x; vB.set(0, 1, 0).cross(D).normalize(); vD.copy(D).cross(vB).normalize(); const a = this.foco.dot(vB), b = this.foco.dot(vD); vA.copy(this.foco).addScaledVector(vB, Math.round(a / tx) * tx - a).addScaledVector(vD, Math.round(b / tx) * tx - b);
+    this.sol.target.position.copy(vA); this.sol.position.copy(D).multiplyScalar(45).add(vA);
   }
   fim() { this.s.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== LAMB && !o.isSkinnedMesh) [].concat(o.material).forEach(m => m.dispose()); }); }
 }

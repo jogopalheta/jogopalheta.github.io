@@ -144,3 +144,6 @@ SOFTWARE.
 
 Voz do feitor
   Gerada por IA (ElevenLabs v4, voz de catalogo, via Creative Claw). Reserva: Kokoro, com o tom abaixado.
+
+Ritmo dos quadros
+  Ideia de contar quadros atrasados do PerformanceMonitor de pmndrs/drei (MIT). Encaixe da sombra no mapa, como no CSM do three.js (MIT). Minimo e maximo suaves da saia: smin polinomial de Inigo Quilez (MIT).

@@ -24,6 +24,7 @@ const SFX = {
   cesto(t) { for (let i = 0; i < 16; i++) ruido(t + i * .022, .05, 700 + Math.random() * 1200, 2, .16); tom(t, 110, .2, 'sine', .15, sfxBus, 70); },
   agua(t) { ruido(t, .5, 900, 1.2, .16, 'bandpass', sfxBus, 500, .2); tom(t + Math.random() * .2, 600 + Math.random() * 500, .1, 'sine', .04, sfxBus, 1100, .3); },
   grao(t) { tom(t, 1980, .5, 'sine', .06, sfxBus, 0, .6); tom(t + .03, 2960, .35, 'sine', .03, sfxBus, 0, .6); },
+  ofego(t) { ruido(t, .26, 900, .9, .13, 'bandpass', sfxBus, 1700); ruido(t + .36, .34, 1100, .8, .17, 'bandpass', sfxBus, 480); },
   passo(t) { ruido(t, .07, 420 + Math.random() * 200, .8, .1, 'lowpass'); },
   chibata(t) { ruido(t, .05, 4200, .8, .75, 'highpass', sfxBus, 0, .9); ruido(t + .008, .16, 1300, .7, .5, 'bandpass', sfxBus, 300, .8); },
   baque(t) { tom(t, 85, .9, 'sine', .6, sfxBus, 34, .5); ruido(t, .4, 200, .7, .5, 'lowpass', sfxBus, 0, .5); },
@@ -97,7 +98,7 @@ let voz = null;
 let dub = null; const noClaude = () => !!(window.claude && window.claude.use);
 export function preparaDub() {
   if (dub) return dub; if (!ctx || noClaude()) return Promise.reject(Error('sem dublagem'));
-  dub = fetch('dados/dub.json?ca0f43e0').then(r => r.json()).then(cfg => { const a = new Audio(); a.crossOrigin = 'anonymous'; a.preload = 'auto'; a.src = cfg.voz; const g = ctx.createGain(); g.gain.value = 0; ctx.createMediaElementSource(a).connect(g); g.connect(mestre); return { cfg, a, g }; });
+  dub = fetch('dados/dub.json?d8b62f4d').then(r => r.json()).then(cfg => { const a = new Audio(); a.crossOrigin = 'anonymous'; a.preload = 'auto'; a.src = cfg.voz; const g = ctx.createGain(); g.gain.value = 0; ctx.createMediaElementSource(a).connect(g); g.connect(mestre); return { cfg, a, g }; });
   dub.catch(() => { dub = null; }); return dub;
 }
 function falaDub(chave, fim) { // devolve false se a dublagem nao estiver disponivel

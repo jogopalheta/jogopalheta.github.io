@@ -11,13 +11,13 @@ export const FORCA = [1, .86, .72, .58], PASSO = [1, .93, .85, .76], AR = [1, .8
 const OLHA = 2.2, REPARA0 = 4.5, GRITA = 7.5, BATE0 = 12.5;
 
 // ---------- chicote: corda com fisica (verlet) ----------
-class Chicote {
+export class Chicote {
   constructor(p) {
     this.p = p; this.n = 15; this.v = Array.from({ length: this.n }, () => ({ x: 0, y: 0, z: 0, a: 0, b: 0, c: 0 })); this.comp = .7; this.novo = true; const g = new THREE.CylinderGeometry(1, 1, 1, 5); g.translate(0, .5, 0);
-    this.m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0x2a1c12 }), this.n - 1); this.m.frustumCulled = false; this.m.castShadow = true; J.cena.s.add(this.m); const cabo = new THREE.Mesh(new THREE.CylinderGeometry(.016, .02, .26, 6), new THREE.MeshLambertMaterial({ color: 0x4a2f1c })); cabo.rotation.x = Math.PI / 2; cabo.position.z = .08; p.mao.add(cabo);
+    this.m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: 0x2a1c12 }), this.n - 1); this.m.frustumCulled = false; this.m.castShadow = true; this.m.visible = false; J.cena.s.add(this.m); const cabo = new THREE.Mesh(new THREE.CylinderGeometry(.016, .02, .26, 6), new THREE.MeshLambertMaterial({ color: 0x4a2f1c })); cabo.rotation.x = Math.PI / 2; cabo.position.z = .08; p.mao.add(cabo);
   }
   anda(dt, alvo, forca) {
-    const o = this.p.osso.Mao_D; if (!o) return; o.getWorldPosition(A); const V = this.v, L = this.comp / (this.n - 1), h = J.cena.h ? J.cena.h(A.x, A.z) : 0; if (this.novo) { V.forEach((q, i) => { q.x = q.a = A.x; q.y = q.b = A.y - i * L; q.z = q.c = A.z; }); this.novo = false; }
+    const o = this.p.osso.Mao_D; if (!o) return; this.m.visible = true; o.getWorldPosition(A); const V = this.v, L = this.comp / (this.n - 1), h = J.cena.h ? J.cena.h(A.x, A.z) : 0; if (this.novo) { V.forEach((q, i) => { q.x = q.a = A.x; q.y = q.b = A.y - i * L; q.z = q.c = A.z; }); this.novo = false; }
     for (let i = 1; i < this.n; i++) { const q = V[i], x = q.x, y = q.y, z = q.z, k = .965; q.x += (x - q.a) * k; q.y += (y - q.b) * k - 9.8 * dt * dt; q.z += (z - q.c) * k; if (alvo && forca) { const w = forca * dt * dt * (i / this.n) ** 1.5; q.x += (alvo.x - x) * w; q.y += (alvo.y - y) * w; q.z += (alvo.z - z) * w; } q.a = x; q.b = y; q.c = z; if (q.y < h + .03) { q.y = h + .03; q.a = q.x - (q.x - q.a) * .5; q.c = q.z - (q.z - q.c) * .5; } }
     for (let r = 0; r < 9; r++) { V[0].x = A.x; V[0].y = A.y; V[0].z = A.z; for (let i = 1; i < this.n; i++) { const a = V[i - 1], b = V[i], dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz) || 1e-4, k = (d - L) / d * (i === 1 ? 1 : .5); b.x -= dx * k; b.y -= dy * k; b.z -= dz * k; if (i > 1) { a.x += dx * k; a.y += dy * k; a.z += dz * k; } } }
     for (let i = 0; i < this.n - 1; i++) { const a = V[i], b = V[i + 1]; D.set(b.x - a.x, b.y - a.y, b.z - a.z); const l = D.length() || 1e-4, e = .015 * (1 - i / this.n * .75); this.m.setMatrixAt(i, M.compose(P.set(a.x, a.y, a.z), Q.setFromUnitVectors(UP, D.divideScalar(l)), S.set(e, l, e))); } this.m.instanceMatrix.needsUpdate = true;

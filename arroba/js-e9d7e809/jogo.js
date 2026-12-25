@@ -65,7 +65,7 @@ function controle() {
   let g = null; try { g = [...navigator.getGamepads()].find(q => q && q.connected && q.axes.length > 1); } catch (e) { } if (!g) { if (pad.on) Object.assign(pad, { on: false, x: 0, y: 0, rx: 0, ry: 0, b: [] }); return; }
   const zona = (v) => Math.abs(v || 0) < .16 ? 0 : v, B = g.buttons.map(q => q.pressed), foi = (i) => B[i] && !pad.b[i], sai = (i) => !B[i] && pad.b[i]; pad.on = true; pad.x = zona(g.axes[0]) || (B[15] ? 1 : 0) - (B[14] ? 1 : 0); pad.y = zona(g.axes[1]) || (B[13] ? 1 : 0) - (B[12] ? 1 : 0); pad.rx = zona(g.axes[2]); pad.ry = zona(g.axes[3]); pad.corre = B[7] || B[10];
   const tl = ['notas', 'menu', 'modal', 'ficha', 'final', 'sala', 'titulo'].map($).find(q => !q.hidden); if (tl && tl.id !== 'ficha') { const it = [...tl.querySelectorAll('button,input,select')].filter(q => !q.disabled && q.offsetParent); const dir = (foi(13) || foi(15) ? 1 : 0) - (foi(12) || foi(14) ? 1 : 0) || (Math.abs(pad.y) > .6 && !pad.an ? Math.sign(pad.y) : 0); pad.an = Math.abs(pad.y) > .4; if (dir && it.length) { const i = it.indexOf(document.activeElement); it[(i + dir + it.length) % it.length].focus(); } if (foi(0) && it.length) { Som.ligar(); (it.includes(document.activeElement) ? document.activeElement : it[0]).click(); } }
-  else if (jogavel()) { if (foi(0)) { acao = true; aperta(); if (!J.livre) J.pula && J.pula(); } if (foi(1)) J.pula && J.pula(); if (foi(2)) dispatchEvent(new KeyboardEvent('keydown', { key: 'f' })); if (B[4]) aproxima(1.012); if (B[5]) aproxima(.988); }
+  else if (jogavel()) { if (foi(0)) { acao = true; aperta(); if (!J.livre) J.pula && J.pula(); } if (foi(1)) J.pula && J.pula(); if (foi(2) && !J.mando) dispatchEvent(new KeyboardEvent('keydown', { key: 'f' })); if (J.mando) for (const [b, k] of [[2, 1], [3, 2], [1, 3], [6, 4]]) if (foi(b)) J.mando(k); if (B[4]) aproxima(1.012); if (B[5]) aproxima(.988); }
   if (sai(0)) acao = false; if (foi(9) && $('titulo').hidden && $('sala').hidden && $('final').hidden) menu($('menu').hidden); pad.b = B;
 }
 if (matchMedia('(pointer:coarse)').matches) document.body.classList.add('toque'); addEventListener('touchstart', () => document.body.classList.add('toque'), { once: true, passive: true });
@@ -81,10 +81,12 @@ const semLeg = (n) => { if (n === legN) $('leg').className = ''; };
 $('leg').addEventListener('click', () => J.pula && J.pula());
 export const narra = (k) => naFila(async () => { const n = legenda('', J.falas[k]); await pulavel(Som.narrar(k, J.falas[k])); Som.calar(); semLeg(n); await espera(.12); });
 export const fala = (nome, txt, voz) => naFila(async () => { const n = legenda(nome, txt), d = voz ? Som.feitor(voz) : 0; await pulavel(espera(Math.max(1.3 + txt.length * .052, d + .45))); if (voz) Som.calaFeitor(); semLeg(n); await espera(.12); });
+// fala de personagem com gravacao propria (dub.json); sem voz, fica o tempo de leitura
+export const falaVoz = (nome, txt, k) => !k ? fala(nome, txt) : naFila(async () => { const n = legenda(nome, txt); await pulavel(Som.narrar(k, txt)); Som.calar(); semLeg(n); await espera(.12); });
 let dicaT = 0; export function dica(txt, seg = 9) { const d = $('dica'), n = ++dicaT; if (txt && seg >= 6) J.obj = txt; if (!txt) { d.className = ''; return; } d.textContent = txt; d.className = 'on'; espera(seg).then(() => { if (n === dicaT) d.className = ''; }); }
 export const tecla = () => document.body.classList.contains('toque') ? 'o botão' : pad.on ? 'A' : 'E ou espaço';
-function modal(html, cls) { const m = $('modal'); m.innerHTML = `<div class="${cls}">${html}</div>`; m.hidden = false; limpaTeclas(); pts.clear(); const b = m.querySelector('button,input'); b && b.focus({ preventScroll: true }); m.scrollTop = 0; return m; }
-const fechaModal = () => { $('modal').hidden = true; $('modal').innerHTML = ''; tela.focus({ preventScroll: true }); };
+export function modal(html, cls) { const m = $('modal'); m.innerHTML = `<div class="${cls}">${html}</div>`; m.hidden = false; limpaTeclas(); pts.clear(); const b = m.querySelector('button,input'); b && b.focus({ preventScroll: true }); m.scrollTop = 0; return m; }
+export const fechaModal = () => { $('modal').hidden = true; $('modal').innerHTML = ''; tela.focus({ preventScroll: true }); };
 export function escolha(perg, ops) { return new Promise(ok => { const m = modal(`<h3>${esc(perg)}</h3>` + ops.map((o, i) => `<button data-i="${i}">${esc(o)}</button>`).join(''), 'escolha'); m.querySelectorAll('button').forEach(b => b.onclick = () => { Som.toca('toque'); fechaModal(); ok(+b.dataset.i); }); }); }
 export function documento(tit, corpo, bot = 'Continuar') { Som.toca('vira'); return new Promise(ok => { const m = modal(`<h3>${esc(tit)}</h3>${corpo}<button>${esc(bot)}</button>`, 'papel'); m.querySelector('button').onclick = () => { fechaModal(); ok(); }; }); }
 const LIVRO = []; J.LIVRO = LIVRO;
@@ -94,7 +96,7 @@ export function escreverNome() { return new Promise(ok => { Som.toca('vira'); co
 // contador do dia
 export function conta(c) { const h = $('conta'); J.ct = c; if (!c) { h.className = ''; return; } h.className = 'on'; let m = ''; if (c.tipo === 'maos') { for (let i = 0; i < c.meta / 5; i++) { m += '<i class="mao">'; for (let k = 0; k < 5; k++) m += `<u class="${i * 5 + k < c.n ? 'f' : ''}"></u>`; m += '</i>'; } } else if (c.tipo === 'graos') { for (let i = 0; i < Math.max(c.meta, c.n); i++) m += `<em class="${i < c.n ? 'f' : ''}"></em>`; } else if (c.tipo === 'barra') m = `<div class="barra"><b style="width:${Math.min(100, c.n / c.meta * 100)}%"></b></div>`; h.innerHTML = `<span>${esc(c.rotulo)}</span>` + (m ? `<div class="marcas">${m}</div>` : '') + (c.extra ? `<small>${esc(c.extra)}</small>` : ''); if (J.solEl) h.append(J.solEl); if (J.agEl) h.append(J.agEl); }
 // cartao da missao: passos, o que e certo, o que e errado
-export function abreMissao(c, total, volta) { return new Promise(ok => { const m = modal(`<p class="n">Missão ${c.n} de ${total}</p><h3>${esc(c.tit)}</h3><ol>${c.passos.map(p => `<li>${esc(p)}</li>`).join('')}</ol>${c.folego ? `<p class="ce f"><i></i><span><b>Fôlego</b> ${esc(c.folego)}</span></p>` : ''}<p class="ce v"><i>✓</i><span><b>Certo</b> ${esc(c.certo)}</span></p><p class="ce x"><i>✗</i><span><b>Errado</b> ${esc(c.errado)}</span></p><button>${volta ? 'Voltar ao jogo' : 'Começar'}</button>`, 'missao'); m.querySelector('button').onclick = () => { Som.toca('toque'); fechaModal(); ok(); }; }); }
+export function abreMissao(c, total, volta) { return new Promise(ok => { const m = modal(`${c.solta ? "" : `<p class="n">Missão ${c.n} de ${c.total || total}</p>`}<h3>${esc(c.tit)}</h3><ol>${c.passos.map(p => `<li>${esc(p)}</li>`).join('')}</ol>${c.folego ? `<p class="ce f"><i></i><span><b>Fôlego</b> ${esc(c.folego)}</span></p>` : ''}<p class="ce v"><i>✓</i><span><b>Certo</b> ${esc(c.certo)}</span></p><p class="ce x"><i>✗</i><span><b>Errado</b> ${esc(c.errado)}</span></p><button>${volta ? 'Voltar ao jogo' : 'Começar'}</button>`, 'missao'); m.querySelector('button').onclick = () => { Som.toca('toque'); fechaModal(); ok(); }; }); }
 export const reveMissao = () => { if (!J.ms || !J.livre || J.pausa || !$('modal').hidden || $('grao').className) return false; J.pausa = true; abreMissao(J.ms, 12, true).then(() => { J.pausa = false; }); return true; };
 $('conta').addEventListener('click', () => { if (!arrastou) reveMissao(); });
 const folegoUI = (v, on, j) => { const f = $('folego'), z = j && j.exausto; f.className = (on ? 'on' : '') + (z ? ' zerou' : v < .3 ? ' cansa' : v < .55 ? ' meio' : ''); const b = f.lastElementChild; b.firstElementChild.style.transform = `scaleX(${v})`; b.lastElementChild.style.width = (1 - (j && j.fmax || 1)) * 100 + '%'; const tx = z ? 'Sem fôlego' : v < .3 ? 'Respire' : 'Fôlego'; if (f.firstElementChild.textContent !== tx) f.firstElementChild.textContent = tx; };
@@ -209,11 +211,11 @@ function seta(dt) {
 }
 let ant = 0, nq = 0; const pintaFps = () => { $('fps').textContent = `${Math.round(rt.fps)} fps · tela ${Math.round(1 / rt.per)} Hz · nível ${J.niv}`; };
 export function passo(dt, fim = true, tudo = dt) { if (J.pausa) return; for (const f of [...J.tics]) f(dt); if (J.cena) { jogador(dt); J.fiscal && J.fiscal(dt); J.missaoAnda && J.missaoAnda(dt); andaLascas(dt); if (fim) { J.cena.update(tudo, cam); camera(tudo); seta(tudo); } } }
-export function desenha() { if (!J.cena || J.semVideo || J.escuro || !R) return; nq++; J.cena.antes(cam); R.render(J.cena.s, cam); }
+export function desenha() { if (!J.cena || J.semVideo || J.escuro || !R) return; nq++; rt.fez = true; J.cena.antes(cam); R.render(J.cena.s, cam); }
 export function quadro(dt) { passo(dt); desenha(); }
 // Ritmo: o que da sensacao de travado e quadro saindo fora de hora. Conta os atrasados (ideia do PerformanceMonitor do pmndrs/drei, MIT) e ajusta sozinho:
 // primeiro a qualidade; em tela rapida (acima de 85 Hz) que nao sustenta, desenha um quadro sim, um nao, sempre no mesmo compasso.
-const rt = { per: 1 / 60, d: [], div: 1, n: 0, ac: 0, resto: 0, tarde: 0, cont: 0, bons: 0, trava: false, calma: 2, fps: 0 }; J.ritmo = rt;
+const rt = { per: 1 / 60, d: [], div: 1, n: 0, ac: 0, resto: 0, tarde: 0, cont: 0, bons: 0, trava: false, calma: 2, fps: 0, tela: 0, v: [], vazio: 0, fez: false, sonda: .7, onde: '' }; J.ritmo = rt;
 const zera = (s) => { rt.tarde = rt.cont = 0; rt.calma = Math.max(rt.calma, s); };
 function mede(dt) {
   rt.fps += (1 / Math.max(dt, .001) - rt.fps) * .06; if (J.escuro || J.pausa || dt > .24 || document.hidden) return zera(.6); if (rt.calma > 0) { rt.calma -= dt; return; }
@@ -223,13 +225,19 @@ function mede(dt) {
   else if (k < .012) { if (++rt.bons > 9 && auto && !rt.trava && J.niv > 1) { rt.bons = 0; J.niv--; J.ajusta(); zera(1); } } else rt.bons = 0;
 }
 // tempo do quadro encaixado na batida da tela: o relogio do navegador oscila um pouco, e isso aparecia como tremor ao andar
+// a velocidade da tela so se le de verdade quando nada esta sendo desenhado (abertura, tela preta, pausa): com a placa no limite, a batida medida e a da placa, nao a da tela
+const lerTela = (z) => { z.sort((a, b) => a - b); const p = z[z.length * .3 | 0], q = z.filter(x => Math.abs(x - p) < p * .12); return Math.min(1 / 58, Math.max(1 / 250, q.reduce((a, b) => a + b) / q.length)); };
 function compasso(cru) {
-  const d = rt.d; if (cru > .002 && cru < .05) { d.push(cru); if (d.length > 80) { const z = d.splice(0, 60).sort((a, b) => a - b), p = z[12]; rt.per += (Math.min(1 / 58, Math.max(1 / 250, p)) - rt.per) * (Math.abs(p - rt.per) > rt.per * .15 ? 1 : .3); if (rt.per > .0117 && rt.div > 1) rt.div = 1; } }
+  rt.vazio = rt.fez ? 0 : rt.vazio + 1; rt.fez = false; if (cru <= .002 || cru >= .05) return;
+  if (rt.vazio > 1) { rt.v.push(cru); if (rt.v.length >= 24) { rt.per = rt.tela = lerTela(rt.v.splice(0)); rt.d.length = 0; if (rt.per > .0117) rt.div = 1; } return; }
+  const d = rt.d; d.push(cru); if (d.length <= 80) return; const p = lerTela(d.splice(0, 60)), onde = screen.width + 'x' + screen.height + ',' + (screen.availLeft || 0);
+  if (onde !== rt.onde) { if (rt.onde) rt.tela = 0; rt.onde = onde; } if (rt.tela && p > rt.tela * .85) return; if (rt.tela) rt.tela = p;
+  rt.per += (p - rt.per) * (Math.abs(p - rt.per) > rt.per * .15 ? 1 : .3); if (rt.per > .0117 && rt.div > 1) rt.div = 1;
 }
 function encaixa(real) { const a = rt.per * rt.div, m = Math.round(real / a); if (m < 1 || m > 3 || Math.abs(real - m * a) > a * .3) { rt.resto = 0; return real; } rt.resto += real - m * a; let r = m * a; if (Math.abs(rt.resto) > a * .5) { r += rt.resto; rt.resto = 0; } return Math.max(.001, r); }
 const anda = (real) => { const v = real * J.velocidade, n = Math.max(1, Math.ceil(v / .034)); for (let i = 0; i < n; i++) passo(v / n, i === n - 1, v); };
 export function rodar() {
-  const f = (t) => { requestAnimationFrame(f); const cru = Math.min(.25, Math.max(0, (t - ant) / 1000)) || .016; ant = t; compasso(cru); rt.ac += cru; if (rt.div > 1 && rt.ac < rt.per * (rt.div - .5)) return; const real = encaixa(rt.ac); rt.ac = 0; controle(); if (J.manual) return; anda(real); if (!J.pausa || nq % 8 === 0) desenha(); else nq++; mede(real); if (J.cfg.fps && nq % 20 === 0) pintaFps(); }; requestAnimationFrame(f);
+  const f = (t) => { requestAnimationFrame(f); const cru = Math.min(.25, Math.max(0, (t - ant) / 1000)) || .016; ant = t; compasso(cru); if (nq && rt.sonda > 0 && !rt.tela) { rt.sonda -= cru; rt.ac = 0; return; } rt.ac += cru; if (rt.div > 1 && rt.ac < rt.per * (rt.div - .5)) return; const real = encaixa(rt.ac); rt.ac = 0; controle(); if (J.manual) return; anda(real); if (!J.pausa || nq % 8 === 0) desenha(); else nq++; mede(real); if (J.cfg.fps && nq % 20 === 0) pintaFps(); }; requestAnimationFrame(f);
   // com amigos, a partida continua mesmo com a aba escondida
   let w = null, u = 0; const bate = () => { if (!document.hidden || J.capitulo !== 'online' || J.manual) return; const n = performance.now(), d = Math.min(1.2, (n - u) / 1000); u = n; anda(d); };
   document.addEventListener('visibilitychange', () => { if (document.hidden && J.capitulo === 'online') { u = performance.now(); if (!w) try { w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),100)'], { type: 'text/javascript' }))); w.onmessage = bate; w.onerror = () => { w = { terminate() { } }; setInterval(bate, 250); }; } catch (e) { w = { terminate() { } }; setInterval(bate, 250); } } else { ant = performance.now(); if (w && w.terminate) { w.terminate(); if (w instanceof Worker) w = null; } } });

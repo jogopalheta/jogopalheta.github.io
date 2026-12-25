@@ -96,13 +96,15 @@ function sintetica(tipo, g, n) {
 let voz = null;
 // Dublagem: um audio so, com o tempo de cada fala em dados/dub.json. Se nao abrir, entram as gravacoes de voz/.
 let dub = null; const noClaude = () => !!(window.claude && window.claude.use);
-export function preparaDub() {
-  if (dub) return dub; if (!ctx || noClaude()) return Promise.reject(Error('sem dublagem'));
-  dub = fetch('dados/dub.json?978b6192').then(r => r.json()).then(cfg => { const a = new Audio(); a.crossOrigin = 'anonymous'; a.preload = 'auto'; a.src = cfg.voz; const g = ctx.createGain(); g.gain.value = 0; ctx.createMediaElementSource(a).connect(g); g.connect(mestre); return { cfg, a, g }; });
-  dub.catch(() => { dub = null; }); return dub;
+const dubs = []; export function preparaDub(n = 0) { // n: 0 a historia principal; 1 em diante, os arquivos de cfg.mais
+  if (dubs[n]) return dubs[n]; if (!ctx || noClaude()) return Promise.reject(Error('sem dublagem'));
+  dub = dub || fetch('dados/dub.json?e9d7e809').then(r => r.json()); dub.catch(() => { dub = null; });
+  const p = dubs[n] = dub.then(c => { const cfg = n ? c.mais[n - 1] : c, a = new Audio(); a.crossOrigin = 'anonymous'; a.preload = 'auto'; a.src = cfg.voz; const g = ctx.createGain(); g.gain.value = 0; ctx.createMediaElementSource(a).connect(g); g.connect(mestre); return { cfg, a, g }; });
+  p.catch(() => { dubs[n] = null; }); return p;
 }
+const ondeDub = (k) => /^z\d/.test(k) ? 2 : /^[swy]\d/.test(k) ? 1 : 0;
 function falaDub(chave, fim) { // devolve false se a dublagem nao estiver disponivel
-  return preparaDub().then(({ cfg, a, g }) => new Promise((ok, no) => {
+  return preparaDub(ondeDub(chave)).then(({ cfg, a, g }) => new Promise((ok, no) => {
     const t = cfg.t[chave]; if (!t || a.error) return no(Error('sem fala')); const lim = setTimeout(() => sai(Error('demorou')), 7000);
     const sai = (e) => { clearTimeout(lim); a.removeEventListener('seeked', toca); a.removeEventListener('error', erro); if (e) { a.pause(); no(e); } };
     const erro = () => sai(Error('audio'));
@@ -114,7 +116,7 @@ function falaDub(chave, fim) { // devolve false se a dublagem nao estiver dispon
 let fv = null, fvS = null, fvFim = 0;
 export function preparaFeitor() {
   if (fv || !ctx) return fv; const pega = (u) => fetch(u).then(r => { if (!r.ok) throw Error(u); return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b));
-  fv = fetch('dados/feitor.json?978b6192').then(r => r.json()).then(c => { const reserva = () => pega('voz/feitor.mp3?978b6192').then(b => ({ b, t: c.local, v: 1 })); return c.voz && !noClaude() ? pega(c.voz).then(b => ({ b, t: c.t, v: c.v || 1 }), reserva) : reserva(); }).then(o => { fv.pronto = o; return o; }); fv.catch(() => { fv = null; }); return fv;
+  fv = fetch('dados/feitor.json?e9d7e809').then(r => r.json()).then(c => { const reserva = () => pega('voz/feitor.mp3?e9d7e809').then(b => ({ b, t: c.local, v: 1 })); return c.voz && !noClaude() ? pega(c.voz).then(b => ({ b, t: c.t, v: c.v || 1 }), reserva) : reserva(); }).then(o => { fv.pronto = o; return o; }); fv.catch(() => { fv = null; }); return fv;
 }
 export const calaFeitor = () => { if (fvS) { try { fvS.g.gain.setTargetAtTime(0, agora(), .03); fvS.s.stop(agora() + .15); } catch (e) { } fvS = null; } fvFim = 0; };
 // k: qual fala; v: volume (distancia); pan: lado; op.fraca: nao interrompe quem ja esta falando. Devolve quantos segundos dura, ou 0 se nao falou

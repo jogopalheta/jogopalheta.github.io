@@ -147,3 +147,6 @@ Voz do feitor
 
 Ritmo dos quadros
   Ideia de contar quadros atrasados do PerformanceMonitor de pmndrs/drei (MIT). Encaixe da sombra no mapa, como no CSM do three.js (MIT). Minimo e maximo suaves da saia: smin polinomial de Inigo Quilez (MIT).
+
+Historia do feitor
+  Texto, cenas e regras feitos para o jogo. Escolhas com consequencia e conferencia de numeros: ideia de Papers, Please (Lucas Pope), sem codigo dele. Vozes por inteligencia artificial (ElevenLabs, pelo Creative Claw); reserva: Kokoro (Apache 2.0).

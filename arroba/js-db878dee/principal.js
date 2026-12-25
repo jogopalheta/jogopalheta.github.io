@@ -1,4 +1,4 @@
-import { J, iniciarVideo, rodar, menu, conta, dica, Som, preto, quadro, mostraCfg, guardaCfg, qualidade } from './jogo.js';
+import { J, iniciarVideo, rodar, menu, conta, dica, Som, preto, quadro, desenha, mostraCfg, guardaCfg, qualidade } from './jogo.js';
 import { zeraEstado } from './feitor.js';
 import { carregarGente } from './gente.js';
 import { CAPS, cenaTitulo } from './roteiro.js';
@@ -26,7 +26,7 @@ $('mSom').onclick = troca(() => { Som.alternaSom(); $('tSom').textContent = 'Som
 $('mVol').oninput = () => Som.volume($('mVol').value); $('mSens').oninput = () => { J.cfg.sens = +$('mSens').value; guardaCfg(); }; $('mRe').onclick = () => location.reload(); addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('menu').hidden && $('menu').classList.contains('so')) menu(false); });
 $('mSai').onclick = $('fInicio').onclick = () => { try { if (J.capitulo === 5 && mem.fim) { const m = le(); m.cap = 0; localStorage.setItem(CH, JSON.stringify(m)); } } catch (e) { } location.reload(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && jogando && J.capitulo !== 'online' && $('final').hidden && !J.pausa) menu(true); });
-window.ARROBA = { PERS, J, estado, jogar, quadro, CAPS, Som };
+window.ARROBA = { PERS, J, estado, jogar, quadro, desenha, CAPS, Som };
 try {
   iniciarVideo(); const [g, f] = await Promise.all(['dados/gente.json', 'dados/falas.json'].map(u => fetch(u).then(r => { if (!r.ok) throw Error(u + ' ' + r.status); return r.json(); }))); J.falas = f; await carregarGente(g); cenaTitulo(); rodar(); titulo(); document.fonts && document.fonts.load('700 40px "Alegreya Sans"').catch(() => { });
 } catch (e) { console.error(e); $('jogar').textContent = 'Não carregou'; const a = document.querySelector('.aviso'); a.textContent = 'O jogo precisa de 3D (WebGL) no navegador. Atualize a página ou tente no Chrome, Edge ou Firefox. Detalhe: ' + e.message; }

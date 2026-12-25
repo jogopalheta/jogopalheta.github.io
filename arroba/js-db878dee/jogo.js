@@ -159,7 +159,7 @@ function jogador(dt) {
     const x0 = j.x, z0 = j.z; j.x += j.vx * dt; j.z += j.vz * dt;
     for (const o of J.obst) { const dx = j.x - o[0], dz = j.z - o[1], d = Math.hypot(dx, dz); if (d < o[2] && d > .001) { j.x = o[0] + dx / d * o[2]; j.z = o[1] + dz / d * o[2]; } }
     if (J.capitulo !== 'online') for (const p of J.cena.vivos) { if (!p.solido || !p.obj.visible) continue; const q = p.obj.position, dx = j.x - q.x, dz = j.z - q.z, d = Math.hypot(dx, dz); if (d < .52 && d > .001) { const k = (.52 - d) * Math.min(1, dt * 14); j.x += dx / d * k; j.z += dz / d * k; } }
-    j.x = lim(j.x, J.lim[0], J.lim[1]); j.z = lim(j.z, J.lim[2], J.lim[3]); rv = Math.min(rv, Math.hypot(j.x - x0, j.z - z0) / Math.max(dt, .001) + .01);
+    j.x = lim(j.x, J.lim[0], J.lim[1]); j.z = lim(j.z, J.lim[2], J.lim[3]); rv = Math.min(rv, Math.hypot(j.x - x0, j.z - z0) / Math.max(dt, 1e-6) + .01);
   } else rv = 0;
   if (!faz) {
     if (vel > 0) { const o = { rotation: { y: j.ang } }; giraPara(o, Math.atan2(dirx, dirz), 1 - Math.exp(-dt * 12)); j.ang = o.rotation.y; }

@@ -25,18 +25,40 @@ export async function carregarGente(dados) {
 const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), qC = new THREE.Quaternion(), eixo = new THREE.Vector3();
 const SAIAS = { afi: 0x6d7a80, esperanca: 0x8d6d55, domingas: 0x74504a, luzia: 0xa68f66, filha: 0x76858f, g3: 0x737561 };
 
-function saia(cor, h, grav) {
-  const g = new THREE.CylinderGeometry(.162, .28, h, 16, 5, true); const p = g.attributes.position, c = [];
-  const base = new THREE.Color(cor);
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i) / h + .5, a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + Math.sin(a * 7) * .06 * (1 - y);
-    p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k * .95);
-    const s = .62 + .38 * y + Math.sin(a * 7) * .07; c.push(base.r * s, base.g * s, base.b * s);
+// Saia de pano: a cada quadro o tecido contorna o quadril, as coxas e as canelas (casco convexo por altura), cai do joelho para baixo e volta devagar.
+const SN = 30, SM = 10, ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const AMOSTRAS = [['Coxa', .06, .108], ['Coxa', .34, .104], ['Coxa', .64, .094], ['Coxa', .94, .085], ['Canela', .22, .078], ['Canela', .5, .074], ['Canela', .78, .066], ['Canela', 1, .062]];
+class Saia {
+  constructor(cor, escala = 1) {
+    this.e = escala; const g = this.g = new THREE.BufferGeometry(), n = SN * SM + 1, c = [], base = new THREE.Color(cor); this.p = new Float32Array(n * 3); this.novo = true; this.bx = this.bz = this.vx = this.vz = 0; this.esf = AMOSTRAS.length * 2; this.S = new Float32Array((this.esf + 1) * 4);
+    for (let j = 0; j < SM; j++) for (let i = 0; i < SN; i++) { const a = i / SN * Math.PI * 2, y = 1 - j / (SM - 1), k = (.66 + .34 * y + Math.sin(a * 9) * .06 * (1 - y * .6)) * (j === 0 ? .7 : 1); c.push(base.r * k, base.g * k, base.b * k); } c.push(base.r * .4, base.g * .4, base.b * .4);
+    const ix = []; for (let j = 0; j < SM - 1; j++) for (let i = 0; i < SN; i++) { const q = (i + 1) % SN, A = j * SN + i, B = j * SN + q, D = A + SN, E = B + SN; ix.push(A, B, D, B, E, D); } for (let i = 0; i < SN; i++) ix.push(SN * SM, (i + 1) % SN, i);
+    g.setAttribute('position', new THREE.BufferAttribute(this.p, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(ix); this.m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); this.m.castShadow = true; this.m.frustumCulled = false;
+    this.dir = Array.from({ length: SN }, (_, i) => { const a = i / SN * Math.PI * 2; return [Math.cos(a), Math.sin(a), Math.sin(a * 9)]; });
   }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = true;
-  const t = new THREE.Mesh(new THREE.CircleGeometry(.16, 16), new THREE.MeshLambertMaterial({ color: base.multiplyScalar(.6) })); t.rotation.x = -Math.PI / 2; t.position.y = h / 2 - .015; m.add(t); return m;
+  anda(dt, pes, chao, deitada) {
+    const e = this.e, inv = mI.copy(pes.modelo.matrixWorld).invert(), loc = (n, v) => pes.osso[n].getWorldPosition(v).applyMatrix4(inv), S = this.S; loc('Quadril', vQ); loc('Coluna', vC); let k = 0;
+    for (const L of ['_E', '_D']) { loc('Coxa' + L, v0); loc('Canela' + L, v1); loc('Pe' + L, v2); for (const [o, t, rr] of AMOSTRAS) { const A = o === 'Coxa' ? v0 : v1, B = o === 'Coxa' ? v1 : v2; S[k++] = A.x + (B.x - A.x) * t; S[k++] = A.y + (B.y - A.y) * t; S[k++] = A.z + (B.z - A.z) * t; S[k++] = (rr + .014) * e; } }
+    let ns = this.esf; if (pes.barriga) { S[k++] = vC.x; S[k++] = vC.y + .02; S[k++] = vC.z + .075; S[k++] = .13; ns++; }
+    // balanco: o pano atrasa em relacao ao corpo
+    pes.obj.getWorldPosition(v0); if (!this.ul) this.ul = v0.clone(); let mx = (v0.x - this.ul.x) / Math.max(dt, .004), mz = (v0.z - this.ul.z) / Math.max(dt, .004); this.ul.copy(v0); if (mx * mx + mz * mz > 40) mx = mz = 0; const ry = pes.obj.rotation.y, lx = mx * Math.cos(ry) - mz * Math.sin(ry), lz = mx * Math.sin(ry) + mz * Math.cos(ry), h = Math.min(dt, .04);
+    this.vx += ((-lx * .032 - this.bx) * 70 - this.vx * 9) * h; this.vz += ((-lz * .032 - this.bz) * 70 - this.vz * 9) * h; this.bx += this.vx * h; this.bz += this.vz * h;
+    const topo = vC.y + .035 * e, barra = vQ.y - .565 * e, fundo = deitada ? barra : Math.max(barra, chao + .025), aperto = Math.max(0, fundo - barra), P = this.p, volta = this.novo ? 1 : 1 - Math.exp(-dt * 12);
+    for (let j = 0; j < SM; j++) {
+      const s = j / (SM - 1), y = topo + (fundo - topo) * s, q = ss(0, .2, s), cx = vC.x + (vQ.x - vC.x) * q + this.bx * s * s, cz = vC.z + (vQ.z - vC.z) * q + this.bz * s * s, cai = Math.max(0, s - .2) / .8, rx = ((.146 + .048 * q + .054 * cai) + aperto * .42 * cai) * e, rz = ((.108 + .032 * q + .08 * cai) + aperto * .42 * cai) * e;
+      for (let i = 0; i < SN; i++) {
+        const D = this.dir[i], dx = D[0], dz = D[1], pr = 1 + D[2] * .05 * cai, bx = cx + dx * rx * pr, bz = cz + dz * rz * pr; let best = bx * dx + bz * dz, X = bx, Z = bz, W = 1; const b0 = best; let sx = 0, sz = 0, sw = 0, mxs = b0;
+        for (let u = 0, o = 0; u < ns; u++, o += 4) { const yy = S[o + 1] - y, rr = S[o + 3] - (yy > 0 ? .13 * yy : -.95 * yy) - (j < 2 ? .5 : 0), sc = S[o] * dx + S[o + 2] * dz + rr; if (sc > mxs) mxs = sc; }
+        const f = (sc) => { const t = sc - mxs + .045; return t > 0 ? t * t : 0; }; let w = f(b0); sx = bx * w; sz = bz * w; sw = w;
+        for (let u = 0, o = 0; u < ns; u++, o += 4) { const yy = S[o + 1] - y, rr = S[o + 3] - (yy > 0 ? .13 * yy : -.95 * yy) - (j < 2 ? .5 : 0); w = f(S[o] * dx + S[o + 2] * dz + rr); if (w) { sx += (S[o] + dx * rr) * w; sz += (S[o + 2] + dz * rr) * w; sw += w; } }
+        X = sx / sw; Z = sz / sw; const falta = mxs - (X * dx + Z * dz); X += dx * falta; Z += dz * falta; // nunca para dentro da perna
+        const v = (j * SN + i) * 3; if (this.novo) { P[v] = X; P[v + 2] = Z; } else { let a = P[v] + (X - P[v]) * volta, c = P[v + 2] + (Z - P[v + 2]) * volta; const m = mxs - (a * dx + c * dz); if (m > 0) { a += dx * m; c += dz * m; } P[v] = a; P[v + 2] = c; } P[v + 1] = y + (j === SM - 1 ? D[2] * .006 : 0);
+      }
+    }
+    const f = SN * SM * 3; P[f] = vC.x; P[f + 1] = topo - .02; P[f + 2] = vC.z; this.novo = false; this.g.attributes.position.needsUpdate = true; this.g.computeVertexNormals();
+  }
 }
+const mI = new THREE.Matrix4(), vQ = new THREE.Vector3(), vC = new THREE.Vector3(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), iS = new THREE.Vector3(), iE = new THREE.Vector3(), iH = new THREE.Vector3(), iT = new THREE.Vector3(), iP = new THREE.Vector3(), iN = new THREE.Vector3(), iA = new THREE.Vector3(), iB = new THREE.Vector3();
 
 export class Pessoa {
   constructor(quem, op = {}) {
@@ -56,7 +78,7 @@ export class Pessoa {
       this.acoes[n] = this.mixer.clipAction(k);
     }
     if (SAIAS[quem]) {
-      this.saia = saia(op.saia || SAIAS[quem], .72, op.gravida); this.obj.add(this.saia); this.gravida = op.gravida;
+      this.saia = new Saia(op.saia || SAIAS[quem]); this.modelo.add(this.saia.m); this.gravida = op.gravida;
     }
     if (op.gravida) { const b = new THREE.Mesh(new THREE.SphereGeometry(.128, 14, 10), new THREE.MeshLambertMaterial({ color: 0xcdbf9d })); b.scale.set(1.02, 1.12, 1); b.castShadow = true; this.barriga = b; this.obj.add(b); }
     this.mao = new THREE.Group(); this.osso.Mao_D.add(this.mao);
@@ -64,7 +86,8 @@ export class Pessoa {
   }
   toca(n, fade = .22) {
     if (this.atual === n) return; const a = this.acoes[n]; if (!a) return;
-    a.reset().play(); if (this.atual && fade) a.crossFadeFrom(this.acoes[this.atual], fade, false); else if (this.atual) this.acoes[this.atual].stop();
+    const vem = this.acoes[this.atual], mov = (q) => q === 'andar' || q === 'correr', w0 = a.isRunning() ? a.getEffectiveWeight() : 0, t0 = a.time; a.reset().play(); if (mov(n) && mov(this.atual)) a.time = vem.time / vem.getClip().duration * a.getClip().duration; else if (w0 > .05) a.time = t0; // o passo continua de onde estava
+    if (this.atual && fade) a.crossFadeFrom(this.acoes[this.atual], fade, false); else if (this.atual) this.acoes[this.atual].stop();
     this.atual = n;
   }
   // gira um osso em torno de um eixo do proprio personagem (x: para a frente/tras, y, z)
@@ -73,6 +96,12 @@ export class Pessoa {
     o.parent.getWorldQuaternion(qA); this.obj.getWorldQuaternion(qB); qA.premultiply(qB.invert()); // pai no espaco do personagem
     const ang = Math.hypot(x, y, z) * w; if (!ang) return; eixo.set(x, y, z).normalize(); qC.setFromAxisAngle(eixo, ang);
     qB.copy(qA).invert().multiply(qC).multiply(qA); o.quaternion.premultiply(qB); o.updateMatrixWorld(true);
+  }
+  // leva a mao ate um ponto do mundo (braco de dois ossos)
+  alcanca(L, alvo, w) {
+    const U = this.osso['Braco' + L], F = this.osso['Antebraco' + L], M = this.osso['Mao' + L]; if (!U || w < .01) return; U.getWorldPosition(iS); F.getWorldPosition(iE); M.getWorldPosition(iH); iT.copy(iH).lerp(alvo, w); const a = iS.distanceTo(iE), b = iE.distanceTo(iH); iN.subVectors(iT, iS); const d = Math.min(a + b - .004, Math.max(Math.abs(a - b) + .02, iN.length())); iN.normalize(); iT.copy(iS).addScaledVector(iN, d);
+    const c = (a * a + d * d - b * b) / (2 * d), h = Math.sqrt(Math.max(0, a * a - c * c)); iP.set(L === '_D' ? -.55 : .55, -1, -.25).applyQuaternion(this.obj.getWorldQuaternion(qC)); iP.addScaledVector(iN, -iP.dot(iN)).normalize(); iB.copy(iS).addScaledVector(iN, c).addScaledVector(iP, h); // cotovelo para baixo e para fora
+    const vira = (o, de, para) => { qA.setFromUnitVectors(de.normalize(), para.normalize()); o.parent.getWorldQuaternion(qB); o.quaternion.premultiply(qA.premultiply(qC.copy(qB).invert()).multiply(qB)); o.updateMatrixWorld(true); }; vira(U, iA.subVectors(iE, iS), iP.subVectors(iB, iS)); F.getWorldPosition(iE); M.getWorldPosition(iH); vira(F, iA.subVectors(iH, iE), iP.subVectors(iT, iE));
   }
   fazer(pose) { if (this.pose !== pose) { this.pose = pose || this.pose; if (!pose) this.poseFim = true; else { this.poseFim = false; this.poseT = 0; } } else if (pose) this.poseFim = false; }
   parar() { this.poseFim = true; }
@@ -85,7 +114,7 @@ export class Pessoa {
       case 'cortar': { const k = s(t * 9); this.gira('Coluna', .55 + .12 * k, .25 * k, 0, w); this.gira('Peito', .25, .3 * k, 0, w); this.gira('Braco_D', -.95 - .75 * k, .3, .2, w); this.gira('Antebraco_D', -.6 + .4 * k, 0, 0, w); this.gira('Braco_E', -1.1, 0, -.15, w); this.gira('Antebraco_E', -.5, 0, 0, w); break; }
       case 'colher': { const k = s(t * 8), j = s(t * 8 + 2.4); this.gira('Coluna', .34, .1 * k, 0, w); this.gira('Peito', .18, 0, 0, w); this.gira('Cabeca', .18, 0, 0, w); this.gira('Braco_D', -.95 - .22 * k, .15, .1, w); this.gira('Antebraco_D', -.75 + .35 * k, 0, 0, w); this.gira('Braco_E', -.95 - .22 * j, -.15, -.1, w); this.gira('Antebraco_E', -.75 + .35 * j, 0, 0, w); break; }
       case 'batear': { const k = s(t * 4), j = Math.cos(t * 4); this.gira('Coluna', .72, .06 * k, 0, w); this.gira('Peito', .32, 0, 0, w); this.gira('Cabeca', -.1, 0, 0, w); this.gira('Braco_D', -.75 - .1 * k, .12 * j, .12, w); this.gira('Antebraco_D', -.6, -.25, 0, w); this.gira('Braco_E', -.75 + .1 * k, .12 * j, -.12, w); this.gira('Antebraco_E', -.6, .25, 0, w); break; }
-      case 'moenda': { const k = this.k || 0; this.gira('Coluna', .12 + .3 * k, 0, 0, w); this.gira('Braco_D', -1.05 - .35 * k, .1, 0, w); this.gira('Antebraco_D', -.55 + .5 * k, 0, 0, w); this.gira('Braco_E', -1.0 - .35 * k, -.1, 0, w); this.gira('Antebraco_E', -.55 + .5 * k, 0, 0, w); break; }
+      case 'moenda': { const k = this.k || 0, b = this.baixo || 0, f = (this.passo || 0), q = this.anda_ || 0; this.gira('Coluna', .14 + .2 * k + .62 * b, -.3 * (1 - b), 0, w); this.gira('Peito', .06 + .1 * k + .22 * b, -.26 * (1 - b), 0, w); this.gira('Cabeca', .14 - .06 * k + .1 * b, .5 * (1 - b), 0, w); this.gira('Coxa_E', -.34 - .1 * k + s(f) * .3 * q, 0, 0, w); this.gira('Canela_E', .28 + Math.max(0, -s(f)) * .4 * q + .3 * b, 0, 0, w); this.gira('Coxa_D', .2 + .12 * k - s(f) * .3 * q - .3 * b, 0, 0, w); this.gira('Canela_D', .1 + Math.max(0, s(f)) * .4 * q + .5 * b, 0, 0, w); baixa = .03 + .06 * b; break; }
       case 'tambor': { const k = s(t * 9); this.gira('Coluna', .3, 0, 0, w); this.gira('Braco_D', -.7 - .25 * k, 0, .1, w); this.gira('Antebraco_D', -.9 + .3 * k, 0, 0, w); this.gira('Braco_E', -.7 + .25 * k, 0, -.1, w); this.gira('Antebraco_E', -.9 - .3 * k, 0, 0, w); break; }
       case 'dancar': { const k = s(t * 4.4); this.gira('Coluna', .16, .3 * k, .06 * k, w); this.gira('Braco_D', -.35 - .3 * k, 0, .45, w); this.gira('Braco_E', -.35 + .3 * k, 0, -.45, w); break; }
       case 'curvar': this.gira('Coluna', .5, 0, 0, w); this.gira('Cabeca', .3, 0, 0, w); break;
@@ -97,12 +126,11 @@ export class Pessoa {
       case 'joelhos': { const a = Math.min(sv(0, .8, t), this.k ?? 1); baixa = .37 * a; this.gira('Coluna', .62 * a, 0, .05 * a, w); this.gira('Peito', .2 * a, 0, 0, w); this.gira('Cabeca', .45 * a, 0, 0, w); this.gira('Coxa_E', -.12 * a, 0, 0, w); this.gira('Canela_E', 1.6 * a, 0, 0, w); this.gira('Coxa_D', -.3 * a, 0, 0, w); this.gira('Canela_D', 1.7 * a, 0, 0, w); this.gira('Braco_D', -.75 * a, 0, .1, w); this.gira('Antebraco_D', -.35 * a, 0, 0, w); this.gira('Braco_E', -.6 * a, 0, -.1, w); this.gira('Antebraco_E', -.8 * a, .4 * a, 0, w); break; }
       case 'chicote': { this.gira('Braco_D', -.2, 0, .1, w); break; }
     }
-    tomba *= w; baixa *= w; this.modelo.rotation.z = tomba; this.modelo.position.y = -baixa + Math.sin(tomba) * .13; this.modelo.position.x = Math.sin(tomba) * .55; if (tomba || baixa) this.obj.updateMatrixWorld(true);
+    tomba *= w; baixa *= w; this.modelo.rotation.z = tomba; this.modelo.position.y = -baixa + Math.sin(tomba) * .13; this.modelo.position.x = Math.sin(tomba) * .55; if (tomba || baixa) this.obj.updateMatrixWorld(true); if (this.pega) for (const L of ['_D', '_E']) if (this.pega[L]) this.alcanca(L, this.pega[L], this.pega.w ?? 1);
+    if (this.ferr) this.ferr.rotation.x += ((this.pose === 'cortar' && !this.poseFim ? 1.4 : 2.55) - this.ferr.rotation.x) * Math.min(1, dt * 10);
     if (this.saia) {
-      const q = this.osso.Quadril; q.getWorldPosition(eixo); this.obj.worldToLocal(eixo); const p = this.saia.position; p.set(eixo.x + Math.sin(tomba) * .185, Math.max(eixo.y - .185 * Math.cos(tomba), .16), eixo.z); this.saia.rotation.z = tomba; this.saia.scale.y = 1 - Math.min(.42, baixa * 1.05);
-      const pe = (n) => { this.osso[n].getWorldPosition(eixo); this.obj.worldToLocal(eixo); return eixo.z; };
-      const a = pe('Pe_E'), b = pe('Pe_D'); this.saia.scale.z = 1 + Math.min(.5, Math.abs(a - b) * .85); this.saia.rotation.x = -(a + b) * .12;
       if (this.barriga) { this.osso.Coluna.getWorldPosition(eixo); this.obj.worldToLocal(eixo); this.barriga.position.set(eixo.x, eixo.y + .05, eixo.z + .072); }
+      this.saia.anda(dt, this, baixa, Math.abs(tomba) > .3);
     }
   }
 }

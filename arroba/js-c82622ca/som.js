@@ -1,13 +1,13 @@
 // Som. Nucleo (ruido, tom, envelope, barramentos) copiado do projeto "Anjo de Tinta" (src/audio.js);
 // eco (makeIR) copiado de bl4tcz/wheat (MIT, (c) 2026 Bryant Caballero). Tudo sintetizado, sem arquivos.
 let ctx = null, mestre, musBus, sfxBus, ambBus, eco, ruidoBuf, compr;
-export const cfg = { som: true, voz: true }; try { cfg.som = localStorage.getItem('arroba.som') !== '0'; cfg.voz = localStorage.getItem('arroba.voz') !== '0'; } catch (e) { }
+export const cfg = { som: true, voz: true, vol: 1 }; try { const v = parseFloat(localStorage.getItem('arroba.vol')); if (v >= 0 && v <= 1) cfg.vol = v; } catch (e) { } try { cfg.som = localStorage.getItem('arroba.som') !== '0'; cfg.voz = localStorage.getItem('arroba.voz') !== '0'; } catch (e) { }
 const guarda = () => { try { localStorage.setItem('arroba.som', cfg.som ? '1' : '0'); localStorage.setItem('arroba.voz', cfg.voz ? '1' : '0'); } catch (e) { } };
 const agora = () => ctx.currentTime;
 export function ligar() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; try { ctx = new AC(); } catch (e) { return; }
-  mestre = ctx.createGain(); mestre.gain.value = cfg.som ? .8 : 0; compr = ctx.createDynamicsCompressor(); compr.threshold.value = -14; compr.ratio.value = 3; mestre.connect(compr); compr.connect(ctx.destination);
+  mestre = ctx.createGain(); mestre.gain.value = cfg.som ? .8 * cfg.vol : 0; compr = ctx.createDynamicsCompressor(); compr.threshold.value = -14; compr.ratio.value = 3; mestre.connect(compr); compr.connect(ctx.destination);
   const bus = (v) => { const g = ctx.createGain(); g.gain.value = v; g.connect(mestre); return g; }; musBus = bus(.5); sfxBus = bus(.9); ambBus = bus(.55);
   ruidoBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = ruidoBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   eco = ctx.createConvolver(); const n = Math.floor(ctx.sampleRate * 2.8), b = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const x = b.getChannelData(c); for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.4); } eco.buffer = b; const eg = ctx.createGain(); eg.gain.value = .5; eco.connect(eg); eg.connect(mestre); amostras(); preparaDub().catch(() => { });
@@ -18,6 +18,7 @@ function tom(t, f, dur, tipo, pico, bus = sfxBus, ate, rev = 0, at = .008) { con
 const AM = {}; const amostra = (n, t, v = 1, vel = 1) => { if (!AM[n]) return false; const s = ctx.createBufferSource(); s.buffer = AM[n]; s.playbackRate.value = vel; const g = ctx.createGain(); g.gain.value = v; s.connect(g); g.connect(sfxBus); s.start(t); return true; };
 const SFX = {
   corte(t) { ruido(t, .09, 3200, 1.2, .42, 'bandpass', sfxBus, 900); tom(t, 190, .07, 'triangle', .16, sfxBus, 90); ruido(t + .1, .35, 2600, .7, .12, 'highpass'); },
+  cai(t) { ruido(t, .5, 2300, .6, .17, 'highpass'); ruido(t + .16, .3, 700, .8, .2, 'lowpass'); },
   capulho(t) { ruido(t, .07, 1500 + Math.random() * 900, 1.6, .2); tom(t + .01, 340 + Math.random() * 120, .05, 'sine', .07); },
   cafe(t) { for (let i = 0; i < 6; i++) ruido(t + i * .035, .04, 1400 + Math.random() * 1600, 3, .16); },
   cesto(t) { for (let i = 0; i < 16; i++) ruido(t + i * .022, .05, 700 + Math.random() * 1200, 2, .16); tom(t, 110, .2, 'sine', .15, sfxBus, 70); },
@@ -26,6 +27,14 @@ const SFX = {
   passo(t) { ruido(t, .07, 420 + Math.random() * 200, .8, .1, 'lowpass'); },
   chibata(t) { ruido(t, .05, 4200, .8, .75, 'highpass', sfxBus, 0, .9); ruido(t + .008, .16, 1300, .7, .5, 'bandpass', sfxBus, 300, .8); },
   baque(t) { tom(t, 85, .9, 'sine', .6, sfxBus, 34, .5); ruido(t, .4, 200, .7, .5, 'lowpass', sfxBus, 0, .5); },
+  grito(t) { for (const [d, f] of [[0, 210], [.13, 250]]) { tom(t + d, f, .12, 'sawtooth', .05, sfxBus, f * .8, .3); ruido(t + d, .1, 1100, 2.5, .09, 'bandpass', sfxBus, 0, .3); } },
+  zunido(t) { ruido(t, .2, 700, 1.6, .22, 'bandpass', sfxBus, 3600); },
+  alivio(t) { tom(t, 294, .5, 'sine', .07, sfxBus, 0, .5, .05); tom(t + .11, 392, .7, 'sine', .07, sfxBus, 0, .6, .06); },
+  encosta(t) { ruido(t, .16, 420, .7, .3, 'lowpass'); tom(t, 150, .22, 'sine', .2, sfxBus, 104, .2); },
+  aperto(t) { tom(t, 196, 1.5, 'sine', .11, sfxBus, 0, .7, .12); tom(t + .05, 293.7, 1.4, 'sine', .08, sfxBus, 0, .7, .15); tom(t + .1, 392, 1.3, 'sine', .045, sfxBus, 0, .7, .2); },
+  zona(t) { ruido(t, .04, 1900, 4, .16); tom(t, 660, .05, 'triangle', .05); },
+  certo(t) { tom(t, 523, .12, 'triangle', .09); tom(t + .07, 784, .18, 'triangle', .08); },
+  quase(t) { tom(t, 196, .16, 'triangle', .1, sfxBus, 165); },
   vira(t) { ruido(t, .5, 600, .6, .14, 'lowpass', sfxBus, 3500); },
   pena(t) { for (let i = 0; i < 5; i++) ruido(t + i * .1, .07, 3800, 2, .05); },
   toque(t) { tom(t, 520, .05, 'sine', .05); },
@@ -88,7 +97,7 @@ let voz = null;
 let dub = null; const noClaude = () => !!(window.claude && window.claude.use);
 export function preparaDub() {
   if (dub) return dub; if (!ctx || noClaude()) return Promise.reject(Error('sem dublagem'));
-  dub = fetch('dados/dub.json?43cda52a').then(r => r.json()).then(cfg => { const a = new Audio(); a.crossOrigin = 'anonymous'; a.preload = 'auto'; a.src = cfg.voz; const g = ctx.createGain(); g.gain.value = 0; ctx.createMediaElementSource(a).connect(g); g.connect(mestre); return { cfg, a, g }; });
+  dub = fetch('dados/dub.json?c82622ca').then(r => r.json()).then(cfg => { const a = new Audio(); a.crossOrigin = 'anonymous'; a.preload = 'auto'; a.src = cfg.voz; const g = ctx.createGain(); g.gain.value = 0; ctx.createMediaElementSource(a).connect(g); g.connect(mestre); return { cfg, a, g }; });
   dub.catch(() => { dub = null; }); return dub;
 }
 function falaDub(chave, fim) { // devolve false se a dublagem nao estiver disponivel
@@ -111,11 +120,13 @@ export function narrar(chave, texto) { // promessa: termina com a fala (ou no te
       if (voz !== vez || feito) { a.pause(); return; } const eu = voz = { pause: () => a.pause(), play: () => a.play(), fim: () => { clearInterval(iv); fim(); } };
       const iv = setInterval(() => { if (voz !== eu) { clearInterval(iv); return; } if (a.currentTime >= ate - .05 || a.ended) { clearInterval(iv); g.gain.setTargetAtTime(0, agora(), .02); setTimeout(() => { if (voz === eu) a.pause(); }, 90); setTimeout(fim, 350); } }, 30);
     }, () => {
-      if (voz !== vez || feito) return; const a = new Audio('voz/' + chave + '.mp3'); voz = a; a.fim = fim; a.volume = 1;
+      if (voz !== vez || feito) return; const a = new Audio('voz/' + chave + '.mp3'); voz = a; a.fim = fim; a.volume = cfg.vol;
       a.onended = () => setTimeout(fim, 450); a.onerror = () => setTimeout(fim, leitura); a.play().catch(() => setTimeout(fim, leitura));
     });
   });
 }
 export function pausarTudo(p) { if (ctx) p ? ctx.suspend() : ctx.resume(); if (voz) p ? voz.pause() : voz.play().catch(() => { }); }
-export function alternaSom() { cfg.som = !cfg.som; guarda(); if (mestre) mestre.gain.setTargetAtTime(cfg.som ? .8 : 0, agora(), .05); if (!cfg.som) calar(); return cfg.som; }
+export function alternaSom() { cfg.som = !cfg.som; guarda(); if (mestre) mestre.gain.setTargetAtTime(cfg.som ? .8 * cfg.vol : 0, agora(), .05); if (!cfg.som) calar(); return cfg.som; }
 export function alternaVoz() { cfg.voz = !cfg.voz; guarda(); if (!cfg.voz) calar(); return cfg.voz; }
+
+export function volume(v) { cfg.vol = Math.min(1, Math.max(0, +v || 0)); try { localStorage.setItem('arroba.vol', cfg.vol); } catch (e) { } if (mestre && cfg.som) mestre.gain.setTargetAtTime(.8 * cfg.vol, agora(), .05); if (voz && 'volume' in voz) voz.volume = cfg.vol; }

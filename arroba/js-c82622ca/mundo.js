@@ -12,9 +12,9 @@ export function ruido(x, y) {
 const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ---------- vento ----------
-const tempo = { value: 0 };
+const tempo = { value: 0 }; export const visao = { perto: { value: 0 } }; // distancia da camera ate a personagem; 0 desliga
 export const vento = {
-  aplica(mat, forca) {
+  aplica(mat, forca, abre) {
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uT = tempo; sh.uniforms.uF = { value: forca };
       sh.vertexShader = 'uniform float uT;uniform float uF;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -26,8 +26,14 @@ export const vento = {
       float fase = anc.x*.31 + anc.z*.23;
       float bal = sin(uT*1.05+fase)*.7 + sin(uT*2.4+fase*1.7)*.3;
       float alt = max(transformed.y,0.); transformed.x += bal*uF*alt*alt; transformed.z += bal*.45*uF*alt*alt;`);
+      if (abre) { // some em pontilhado dentro do cone entre a camera e a personagem
+        sh.uniforms.uPerto = visao.perto; sh.vertexShader = 'varying vec3 vOlho;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvOlho = mvPosition.xyz;');
+        sh.fragmentShader = 'uniform float uPerto; varying vec3 vOlho;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        float dz = -vOlho.z; if (uPerto > 0. && dz < uPerto - .25) { float raio = .42 + .5 * (1. - dz / uPerto); float k = smoothstep(raio * .6, raio * 1.35, length(vOlho.xy * vec2(1.25, .72)));
+          k = max(k, smoothstep(uPerto - .9, uPerto - .25, dz)); k = min(k, smoothstep(.35, 1.1, dz) + .0); float gr = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (k < gr + .02) discard; }`);
+      }
     };
-    mat.customProgramCacheKey = () => 'vento' + forca; return mat;
+    mat.customProgramCacheKey = () => 'vento' + forca + (abre ? 'a' : ''); return mat;
   },
   anda(t) { tempo.value = t; }
 };
@@ -58,33 +64,35 @@ export function geoCana(sem = 1, n = 6, nf = 4) {
   for (let k = 0; k < 4; k++) P.push(mover(folha(.7 + r() * .4, .03, .9, 0xb09c5e), 0, .3 + r() * .5, 0, 0, r() * 6.28));
   return mergeGeometries(P);
 }
-export function geoAlgodao(sem = 1) {
+export function geoAlgodao(sem = 1, leve = false) {
   const r = rng(sem), P = [], cap = [];
-  P.push(tubo(.014, .024, .95, 0x6e4a34, 0, .47, 0, 5));
-  for (let i = 0; i < 8; i++) { const a = i * 2.4 + r(), h = .25 + i * .09, L = .42 - i * .025; const g = new THREE.CylinderGeometry(.006, .011, L, 4); g.translate(0, L / 2, 0); g.rotateZ(-1.05); g.rotateY(a); g.translate(0, h, 0); P.push(pinta(g, 0x6e4a34));
+  P.push(tubo(.014, .024, .95, 0x6e4a34, 0, .47, 0, leve ? 3 : 5));
+  for (let i = 0; i < 8; i++) { const a = i * 2.4 + r(), h = .25 + i * .09, L = .42 - i * .025; if (!leve) { const g = new THREE.CylinderGeometry(.006, .011, L, 4, 1, true); g.translate(0, L / 2, 0); g.rotateZ(-1.05); g.rotateY(a); g.translate(0, h, 0); P.push(pinta(g, 0x6e4a34)); }
     const px = Math.cos(a) * L * .86, pz = -Math.sin(a) * L * .86, py = h + L * .5; if (i % 2 === 0 || i > 5) cap.push([px, py, pz]);
-    for (let k = 0; k < 3; k++) { const f = folha(.2 + r() * .08, .062, .55, r() < .25 ? 0x8a6a3c : (k % 2 ? 0x5d7038 : 0x4f6632), 2); P.push(mover(f, px * (.4 + k * .25), h + L * .5 * (.4 + k * .25), pz * (.4 + k * .25), 0, a + (k - 1) * 1.3)); } }
+    for (let k = 0; k < (leve ? 1 : 3); k++) { const f = folha((.2 + r() * .08) * (leve ? 1.5 : 1), leve ? .1 : .062, .55, r() < .25 ? 0x8a6a3c : (k % 2 ? 0x5d7038 : 0x4f6632), 2); P.push(mover(f, px * (.4 + k * .25), h + L * .5 * (.4 + k * .25), pz * (.4 + k * .25), 0, a + (k - 1) * 1.3)); } }
   return { g: mergeGeometries(P), cap };
 }
+export const geoCapulhoLonge = () => { const g = new THREE.IcosahedronGeometry(.072, 0); g.translate(0, .015, 0); const q = pinta(g, 0xf3eddf, .05); lisa(q); return q; };
+const lisa = (g) => { const p = g.attributes.position, n = g.attributes.normal; let x = 0, y = 0, z = 0; for (let i = 0; i < p.count; i++) { x += p.getX(i); y += p.getY(i); z += p.getZ(i); } x /= p.count; y /= p.count; z /= p.count; for (let i = 0; i < p.count; i++) { const a = p.getX(i) - x, b = p.getY(i) - y, c = p.getZ(i) - z, l = Math.hypot(a, b, c) || 1; n.setXYZ(i, a / l, b / l, c / l); } };
 export function geoCapulho() {
-  const P = []; for (let i = 0; i < 4; i++) { const a = i * 1.571, g = new THREE.IcosahedronGeometry(.048, 1); g.scale(1, 1.05, 1); g.translate(Math.cos(a) * .032, .012 + (i % 2) * .008, Math.sin(a) * .032); P.push(pinta(g, 0xf6f1e4, .06)); }
+  const P = []; for (let i = 0; i < 4; i++) { const a = i * 1.571, g = pinta(new THREE.IcosahedronGeometry(.05, 0), 0xf6f1e4, .06); lisa(g); g.scale(1, 1.05, 1); g.translate(Math.cos(a) * .032, .012 + (i % 2) * .008, Math.sin(a) * .032); P.push(g); }
   for (let i = 0; i < 4; i++) { const f = folha(.095, .018, .35, 0x6b4730, 2); P.push(mover(f, 0, -.035, 0, 0, i * 1.571 + .78)); }
   return mergeGeometries(P);
 }
-export function geoCafe(sem = 1) {
+export function geoCafe(sem = 1, det = 2) {
   const r = rng(sem), P = [];
-  for (const [y, s] of [[.42, .62], [.85, .6], [1.25, .47], [1.58, .3]]) { const g = new THREE.IcosahedronGeometry(s, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = .78 + .4 * hash(Math.round(p.getX(i) * 40) + sem, Math.round((p.getZ(i) + p.getY(i) * 3) * 40)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * .7 + y, p.getZ(i) * k); } P.push(pinta(g, y > 1 ? 0x4c6b3a : 0x37532f, .28, .35)); }
+  for (const [y, s] of [[.42, .62], [.85, .6], [1.25, .47], [1.58, .3]]) { const g = new THREE.IcosahedronGeometry(s, det), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = .78 + .4 * hash(Math.round(p.getX(i) * 40) + sem, Math.round((p.getZ(i) + p.getY(i) * 3) * 40)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * .7 + y, p.getZ(i) * k); } P.push(pinta(g, y > 1 ? 0x4c6b3a : 0x37532f, .28, .35)); }
   P.push(tubo(.03, .05, .4, 0x5a4030, 0, .2, 0, 5)); return mergeGeometries(P);
 }
-export function geoFrutos(sem = 1) { const r = rng(sem), P = []; for (let i = 0; i < 46; i++) { const a = r() * 6.28, y = .35 + r() * 1.2, d = (.64 - .26 * Math.abs(y - .75)) * (.86 + r() * .16); const g = new THREE.OctahedronGeometry(.032, 0); g.translate(Math.cos(a) * d, y, Math.sin(a) * d); P.push(pinta(g, r() < .8 ? 0xa3221c : 0xc4761f)); } return mergeGeometries(P); }
+export function geoFrutos(sem = 1, n = 46) { const r = rng(sem), P = []; for (let i = 0; i < n; i++) { const a = r() * 6.28, y = .35 + r() * 1.2, d = (.64 - .26 * Math.abs(y - .75)) * (.86 + r() * .16); const g = new THREE.OctahedronGeometry(.032, 0); g.translate(Math.cos(a) * d, y, Math.sin(a) * d); P.push(pinta(g, r() < .8 ? 0xa3221c : 0xc4761f)); } return mergeGeometries(P); }
 function geoCapim(sem) { const r = rng(sem), P = []; for (let i = 0; i < 7; i++) P.push(mover(folha(.28 + r() * .26, .014, .2 + r() * .4, 0xffffff, 2), (r() - .5) * .2, 0, (r() - .5) * .2, 0, r() * 6.28)); return mergeGeometries(P); }
 export function geoPalmeira(sem = 1) { // babacu
   const r = rng(sem), P = [], h = 7 + r() * 3; P.push(tubo(.14, .2, h, 0x7a6a52, 0, h / 2, 0, 7));
   for (let i = 0; i < 15; i++) { const f = folha(3.2 + r(), .3, .35 + r() * .5, i % 2 ? 0x57743a : 0x6b8644, 6); P.push(mover(f, 0, h - .1, 0, 0, i * .84 + r() * .3)); } return mergeGeometries(P);
 }
-export function geoArvore(sem = 1, cor = 0x3e5a2c) {
+export function geoArvore(sem = 1, cor = 0x3e5a2c, det = 2) {
   const r = rng(sem), P = [], h = 1.5 + r() * .8; P.push(tubo(.09, .2, h + .6, 0x5f4a38, 0, (h + .6) / 2, 0, 6)); for (const a of [.6, 2.7, 4.6]) { const g = new THREE.CylinderGeometry(.04, .08, 1.3, 5); g.translate(0, .6, 0); g.rotateZ(.75); g.rotateY(a); g.translate(0, h - .3, 0); P.push(pinta(g, 0x5f4a38)); }
-  for (let i = 0; i < 9; i++) { const s = .75 + r() * .65, g = new THREE.IcosahedronGeometry(s, 2), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const q = .8 + .34 * hash(Math.round(p.getX(k) * 11) + sem + i, Math.round((p.getZ(k) + p.getY(k)) * 11)); p.setXYZ(k, p.getX(k) * q, p.getY(k) * q * .66, p.getZ(k) * q); } const a = i * 2.4, d = i ? .5 + r() * 1.25 : 0; g.translate(Math.cos(a) * d, h + .35 + (1.6 - d) * .55 + r() * .4, Math.sin(a) * d); P.push(pinta(g, C.set(cor).multiplyScalar(.85 + r() * .45).getHex(), .22)); }
+  for (let i = 0; i < 9; i++) { const s = .75 + r() * .65, g = new THREE.IcosahedronGeometry(s, det), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const q = .8 + .34 * hash(Math.round(p.getX(k) * 11) + sem + i, Math.round((p.getZ(k) + p.getY(k)) * 11)); p.setXYZ(k, p.getX(k) * q, p.getY(k) * q * .66, p.getZ(k) * q); } const a = i * 2.4, d = i ? .5 + r() * 1.25 : 0; g.translate(Math.cos(a) * d, h + .35 + (1.6 - d) * .55 + r() * .4, Math.sin(a) * d); P.push(pinta(g, C.set(cor).multiplyScalar(.85 + r() * .45).getHex(), .22)); }
   return mergeGeometries(P);
 }
 export function casa(w, d, h, op = {}) { // casa de pau a pique ou pedra e cal, telhado de duas aguas
@@ -108,8 +116,28 @@ export const HORAS = {
   serra: { alto: 0x8ba2ae, hor: 0xcfd6d2, sol: 0xf2eee0, fi: 1.25, amb: 0xc3ced2, chao: 0x6f6d5e, fa: 1.65, el: .6, neb: [8, 72] }
 };
 const mist = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
+const FR = new THREE.Frustum(), PM = new THREE.Matrix4();
+// Plantacao grande: so vai para a placa de video o que aparece, e longe usa a versao leve.
+class Campo {
+  constructor(geo, mat, n, op) {
+    this.n = n; this.base = new Float32Array(n * 16); this.cor = op.tons ? new Float32Array(n * 3) : null; this.vivo = new Uint8Array(n).fill(1); this.sujo = true; this.lon = op.lon || 16; this.max = op.max || 400;
+    const cria = (g, som) => { const m = new THREE.InstancedMesh(g, mat, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (this.cor) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); } m.frustumCulled = false; m.receiveShadow = true; m.castShadow = som; m.count = 0; m.campo = this; return m; };
+    this.a = cria(geo, !!op.sombra); this.b = op.longe ? cria(op.longe, false) : null; geo.computeBoundingSphere(); this.raio = geo.boundingSphere.radius + geo.boundingSphere.center.length() * .5 + .4;
+  }
+  some(i) { this.vivo[i] = 0; this.sujo = true; }
+  escolhe(cam, foco, perto) {
+    const B = this.base, P = FR.planes, r = this.raio, cx = cam.position.x, cz = cam.position.z; let na = 0, nb = 0; const A = this.a, L = this.b || this.a, lo = this.lon * this.lon, mx = this.max * this.max;
+    for (let i = 0; i < this.n; i++) {
+      if (!this.vivo[i]) continue; const o = i * 16, x = B[o + 12], y = B[o + 13], z = B[o + 14], dx = x - cx, dz = z - cz, d = dx * dx + dz * dz; if (d > mx) continue;
+      const fx = x - foco.x, fz = z - foco.z; let v = fx * fx + fz * fz < perto; if (!v) { v = true; for (let k = 0; k < 4; k++) { const p = P[k], n = p.normal; if (n.x * x + n.y * (y + r * .5) + n.z * z + p.constant < -r) { v = false; break; } } } if (!v) continue;
+      const m = d > lo && this.b ? L : A, q = m === A ? na++ : nb++; m.instanceMatrix.array.set(B.subarray(o, o + 16), q * 16); if (this.cor) m.instanceColor.array.set(this.cor.subarray(i * 3, i * 3 + 3), q * 3);
+    }
+    const fim = (m, n) => { m.count = n; m.visible = n > 0; const t = m.instanceMatrix; t.clearUpdateRanges(); t.addUpdateRange(0, n * 16); t.needsUpdate = true; if (this.cor) { const c = m.instanceColor; c.clearUpdateRanges(); c.addUpdateRange(0, n * 3); c.needsUpdate = true; } }; fim(A, na); if (this.b) fim(L, nb); this.sujo = false;
+  }
+}
 export class Cena {
   constructor() {
+    this.campos = []; this.ult = { p: new THREE.Vector3(1e9, 0, 0), q: new THREE.Quaternion(), f: 0, fov: 0 };
     this.s = new THREE.Scene(); this.t = 0; this.vivos = []; this.passo = [];
     this.uni = { alto: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sol: { value: new THREE.Color() }, dir: { value: new THREE.Vector3(0, 1, 0) }, est: { value: 0 } };
     this.ceu = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.uni,
@@ -138,12 +166,17 @@ export class Cena {
     g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); m.receiveShadow = true; this.s.add(m); return m;
   }
   muitos(geo, pos, op = {}) { // pos: [x,z,esc,rot]
-    const mat = op.mat || new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, color: op.cor || 0xffffff }); if (op.vento) vento.aplica(mat, op.vento);
+    const mat = op.mat || new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, color: op.cor || 0xffffff }); if (op.vento || op.abre) vento.aplica(mat, op.vento || 0, op.abre);
+    if (pos.length > 150 && !op.fixo) { const k = new Campo(geo, mat, pos.length, op), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3(); pos.forEach((o, i) => { q.setFromEuler(e.set(0, o[3] || 0, 0)); v.set(o[0], this.h(o[0], o[1]) + (o[4] || 0), o[1]); s.setScalar(o[2] || 1); M.compose(v, q, s).toArray(k.base, i * 16); if (op.tons) C.set(0xffffff).multiplyScalar(.82 + hash(o[0] * 3, o[1] * 5) * .32).toArray(k.cor, i * 3); }); this.campos.push(k); this.s.add(k.a); if (k.b) this.s.add(k.b); return k.a; }
     const m = new THREE.InstancedMesh(geo, mat, pos.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
     pos.forEach((o, i) => { q.setFromEuler(e.set(0, o[3] || 0, 0)); v.set(o[0], this.h(o[0], o[1]) + (o[4] || 0), o[1]); s.setScalar(o[2] || 1); m.setMatrixAt(i, M.compose(v, q, s)); if (op.tons) m.setColorAt(i, C.set(0xffffff).multiplyScalar(.82 + hash(o[0] * 3, o[1] * 5) * .32)); });
     m.castShadow = !!op.sombra; m.receiveShadow = true; m.frustumCulled = false; this.s.add(m); return m;
   }
-  some(m, i) { const M = new THREE.Matrix4().makeScale(0, 0, 0); M.setPosition(0, -50, 0); m.setMatrixAt(i, M); m.instanceMatrix.needsUpdate = true; }
+  antes(cam) { // logo antes de desenhar
+    const u = this.ult; u.f++; const mexeu = u.p.distanceToSquared(cam.position) > .09 || Math.abs(u.q.dot(cam.quaternion)) < .99985 || u.fov !== cam.projectionMatrix.elements[0]; if (!mexeu && !this.campos.some(k => k.sujo)) return;
+    u.p.copy(cam.position); u.q.copy(cam.quaternion); u.fov = cam.projectionMatrix.elements[0]; cam.updateMatrixWorld(); FR.setFromProjectionMatrix(PM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const k of this.campos) k.escolhe(cam, this.foco, k.a.castShadow ? 130 : 0);
+  }
+  some(m, i) { if (m.campo) { m.campo.some(i); return; } const M = new THREE.Matrix4().makeScale(0, 0, 0); M.setPosition(0, -50, 0); m.setMatrixAt(i, M); m.instanceMatrix.needsUpdate = true; }
   capim(n, area, livre, cor, sem = 3) { const r = rng(sem), P = []; for (let i = 0; i < n * 3 && P.length < n; i++) { const x = area[0] + r() * (area[1] - area[0]), z = area[2] + r() * (area[3] - area[2]); if (livre && !livre(x, z)) continue; P.push([x, z, .7 + r() * 1.1, r() * 6.28]); } return this.muitos(geoCapim(sem), P, { cor, vento: .5, tons: true }); }
   poe(o, x, z, ry = 0, dy = 0) { o.position.set(x, this.h(x, z) + dy, z); o.rotation.y = ry; this.s.add(o); return o; }
   fogo(x, z, esc = 1, luz = 14) {

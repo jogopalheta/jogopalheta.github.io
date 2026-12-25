@@ -78,7 +78,7 @@ let legN = 0; function legenda(nome, txt) { const l = $('leg'); legN++; l.innerH
 const semLeg = (n) => { if (n === legN) $('leg').className = ''; };
 $('leg').addEventListener('click', () => J.pula && J.pula());
 export const narra = (k) => naFila(async () => { const n = legenda('', J.falas[k]); await pulavel(Som.narrar(k, J.falas[k])); Som.calar(); semLeg(n); await espera(.12); });
-export const fala = (nome, txt) => naFila(async () => { const n = legenda(nome, txt); await pulavel(espera(1.3 + txt.length * .052)); semLeg(n); await espera(.12); });
+export const fala = (nome, txt, voz) => naFila(async () => { const n = legenda(nome, txt), d = voz ? Som.feitor(voz) : 0; await pulavel(espera(Math.max(1.3 + txt.length * .052, d + .45))); if (voz) Som.calaFeitor(); semLeg(n); await espera(.12); });
 let dicaT = 0; export function dica(txt, seg = 9) { const d = $('dica'), n = ++dicaT; if (txt && seg >= 6) J.obj = txt; if (!txt) { d.className = ''; return; } d.textContent = txt; d.className = 'on'; espera(seg).then(() => { if (n === dicaT) d.className = ''; }); }
 export const tecla = () => document.body.classList.contains('toque') ? 'o botão' : pad.on ? 'A' : 'E ou espaço';
 function modal(html, cls) { const m = $('modal'); m.innerHTML = `<div class="${cls}">${html}</div>`; m.hidden = false; limpaTeclas(); pts.clear(); const b = m.querySelector('button,input'); b && b.focus({ preventScroll: true }); m.scrollTop = 0; return m; }

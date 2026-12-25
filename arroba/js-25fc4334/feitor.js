@@ -6,7 +6,8 @@ const E = J.est = { n: 0, falta: 0, graca: 0, caiu: false, quedas: 0, golpes: 0,
 export const zeraEstado = () => { Object.assign(E, { n: 0, falta: 0, graca: 0, caiu: false, tranco: 0, golpes: 0 }); if (J.jog) J.jog.p.ferida = 0; pinta(); };
 // quanto cada nivel atrapalha
 export const FORCA = [1, .86, .72, .58], PASSO = [1, .93, .85, .76], AR = [1, .85, .7, .55];
-const REPARA = 6.5, GRITA = 9.5, BATE = 15;
+// segundos sem trabalhar: ele olha, vem, grita, bate
+const OLHA = 2.2, REPARA = 4.5, GRITA = 7.5, BATE = 12.5;
 
 // ---------- chicote: corda com fisica (verlet) ----------
 class Chicote {
@@ -51,22 +52,46 @@ async function desmaia(F) {
 
 // ---------- comportamento ----------
 const GRITOS = ['Anda! O dia não espera.', 'Tá parada por quê?', 'Quem mandou descansar?', 'Eu tô vendo.'], GRITOM = ['Anda! O dia não espera.', 'Tá parado por quê?', 'Quem mandou descansar?', 'Eu tô vendo.']; let gi = 0;
+// proximo ponto da ronda: um companheiro no trabalho, perto do jogador ou o caminho de sempre
+function destino(F, j) {
+  F.v = (F.v || 0) + 1; const o = F.p.obj.position, seco = J.somPasso !== 'agua';
+  if (seco && F.v % 3 === 2) { const a = Math.atan2(o.x - j.x, o.z - j.z); return [j.x + Math.sin(a) * 3.2, j.z + Math.cos(a) * 3.2, j.x, j.z]; }
+  if (seco && F.v % 3 === 1) { const l = J.cena.vivos.filter(q => q !== F.p && q !== j.p && q.obj.visible && q.pose && Math.hypot(q.obj.position.x - o.x, q.obj.position.z - o.z) < 13 && Math.abs(q.obj.position.x) < 15); if (l.length) { const q = l[F.v % l.length].obj.position, a = Math.atan2(o.x - q.x, o.z - q.z); return [q.x + Math.sin(a) * 1.7, q.z + Math.cos(a) * 1.7, q.x, q.z]; } }
+  F.i = (F.i + 1) % F.rota.length; return F.rota[F.i];
+}
 J.fiscal = (dt) => {
   const F = J.feitor, j = J.jog, t = J.tr; E.tranco = Math.max(0, E.tranco - dt); if (j && !E.caiu && !E.tranco && (j.p.pose === 'dor' || (j.p.pose === 'colo' && !j.p.poseFim))) j.p.parar(); if (!F || F.quieto || !j) { barra(0); return; } E.graca = Math.max(0, E.graca - dt); if (F.cena !== J.cena) { F.cena = J.cena; F.ch = new Chicote(F.p); F.si = sinal(); F.p.obj.add(F.si); F.g = 0; }
   // o que conta como parar: contexto antes do relogio
-  const fal = $('leg').className.includes('on'), cobra = t && J.livre && !t.semFeitor && !t.pronto && !E.caiu && !E.graca && $('grao').className === ''; let dv = 0;
-  if (!cobra) dv = -4; else if (j.fazendo) dv = -7; else if (j.andando > .5) dv = j.ocio > 4 ? .22 : .1; else dv = (t.trava && !t.leva ? 0 : 1) * (fal ? .55 : 1) * (j.fol < .7 ? .35 : 1); if (dv > 0 && J.cfg.branda) dv *= .5; if (dv > 0 && !t.comecou) dv = Math.min(dv, Math.max(0, 5 - j.ocio)); if (F.modo !== 'golpe') j.ocio = Math.min(BATE + 1, Math.max(0, j.ocio + dv * dt));
-  const oc = j.ocio, o = F.p.obj, dxj = j.x - o.position.x, dzj = j.z - o.position.z, dj = Math.hypot(dxj, dzj); let al = null, vel = 1.15;
+  const fal = $('leg').className.includes('on'), cobra = t && J.livre && !t.semFeitor && !t.pronto && !E.caiu && !E.graca && $('grao').className === '';
+  if (t !== F.t) { F.t = t; F.prazo = t && !t.comecou ? 4 : 1.5; F.dm = null; F.rumo = 0; } // tempo de ler a tarefa nova
+  // rumo: anda para o trabalho (ou para a entrega) ou anda a toa?
+  if (cobra && j.andando > .5) { let dm = 1e9; const mk = t.trava ? J.marcas.filter(m => m.m.parent).at(-1) : null; if (mk) dm = Math.hypot(mk.m.position.x - j.x, mk.m.position.z - j.z); else for (const q of t.alvos) if (q.vivo) dm = Math.min(dm, Math.hypot(q.x - j.x, q.z - j.z)); const v = F.dm == null || Math.abs(dm - F.dm) > 1 ? 0 : (F.dm - dm) / Math.max(dt, 1e-3); F.dm = dm; F.rumo = (F.rumo || 0) + (v - (F.rumo || 0)) * Math.min(1, dt * 2.5); } else { F.dm = null; F.rumo = 0; }
+  // folego: quem esgotou pode respirar uns segundos
+  if (j.fazendo) F.resp = 5; if (j.fol < .3) F.folga = true; if (j.fol > .6 || F.resp <= 0) F.folga = false;
+  let dv = 0; if (!cobra) dv = -4; else if (j.fazendo) { dv = -7; F.prazo = 0; } else if (F.prazo > 0) F.prazo -= dt; else if (j.andando > .5) dv = F.rumo > .5 ? (j.ocio > 3 ? -.25 : .1) : .7; else if (t.trava && !t.leva) dv = 0; else if (F.folga) { dv = .35; F.resp -= dt; } else dv = fal ? .8 : 1;
+  if (dv > 0 && J.cfg.branda) dv *= .5; if (F.modo !== 'golpe') j.ocio = Math.min(BATE + 1, Math.max(0, j.ocio + dv * dt));
+  const oc = j.ocio, o = F.p.obj, dxj = j.x - o.position.x, dzj = j.z - o.position.z, dj = Math.hypot(dxj, dzj), encara = (k) => { F.p.vel = 1; F.p.toca('parado'); giraPara(o, Math.atan2(dxj, dzj), dt * k); }; let al = null, vel = 1.2;
   if (F.modo === 'golpe') { // preparo, golpe, volta
     const g0 = F.g; F.g += dt; giraPara(o, Math.atan2(dxj, dzj), dt * 9); if (!F.erra && F.g < .5 && j.fazendo) F.erra = true; if (g0 < .42 && F.g >= .42) Som.toca('zunido'); AL.set(j.x, o.position.y + (F.erra || j.p.gravida ? .05 : 1.05), j.z); if (F.erra || j.p.gravida) AL.x += Math.cos(j.ang) * .75, AL.z -= Math.sin(j.ang) * .75;
-    if (g0 < .64 && F.g >= .64) { Som.toca('chibata'); if (F.erra || j.p.gravida) lascas(AL.x, AL.y, AL.z, 0xb08a60, 9, { f: 1.8 }); if (F.erra) { j.ocio = 4; C.imp = .45; F.frase = 'Assim. Não para.'; F.fraseT = 2; } else if (F.so) { } else acerta(F); } if (F.g > 1.3) { F.modo = 'cobra'; F.p.parar(); if (!F.erra) j.ocio = Math.min(j.ocio, 8.5); F.erra = false; }
+    if (g0 < .64 && F.g >= .64) { Som.toca('chibata'); if (F.erra || j.p.gravida) lascas(AL.x, AL.y, AL.z, 0xb08a60, 9, { f: 1.8 }); if (F.erra) { j.ocio = 2.5; C.imp = .45; F.frase = 'Assim. Não para.'; F.fraseT = 2; } else acerta(F); } if (F.g > 1.3) { F.modo = 'cobra'; F.p.parar(); if (!F.erra) j.ocio = Math.min(j.ocio, REPARA + 1.2); F.erra = false; }
   } else {
-    const era = F.modo; F.modo = cobra && oc > REPARA && !(era === 'ronda' && E.graca) ? 'cobra' : era === 'cobra' && oc > 2.5 ? 'cobra' : 'ronda';
-    if (F.modo === 'cobra') { if (dj > 1.95) { al = [j.x, j.z]; vel = 2.3; } else { F.p.vel = 1; F.p.toca(oc > GRITA ? 'apontar' : 'parado'); giraPara(o, Math.atan2(dxj, dzj), dt * 7); if (dj < 1.35) { o.position.x -= dxj / dj * dt * .8; o.position.z -= dzj / dj * dt * .8; } } if (!F.gritou && oc > GRITA - (dj < 5 ? 1.2 : 0)) { F.gritou = true; F.frase = (J.homem ? GRITOM : GRITOS)[gi++ % 4]; F.fraseT = 3; Som.toca('grito'); }
-      if (oc >= BATE && dj < 2.5) { if (F.so) { j.ocio = 7; F.gritou = true; if (!F.disse) { F.disse = 1; F.p.fazer('ergue'); espera(1.1).then(() => F.p.parar()); fala('Luzia', 'Ele levantou o braço. Olhou em volta. E baixou.'); } } else { F.modo = 'golpe'; F.g = 0; F.erra = false; F.p.toca('parado', .12); F.p.fazer('chicotear'); } } }
-    else { const r = F.rota[F.i]; if (Math.hypot(r[0] - o.position.x, r[1] - o.position.z) > .3) al = r; else { F.esp = (F.esp || 0) + dt; F.p.vel = 1; F.p.toca('parado'); if (F.esp > 2.2) { F.esp = 0; F.i = (F.i + 1) % F.rota.length; } } if (oc < 1) F.gritou = false; }
-    if (al) { const dx = al[0] - o.position.x, dz = al[1] - o.position.z, d = Math.hypot(dx, dz) || 1; F.vv = (F.vv || 0) + (vel - (F.vv || 0)) * Math.min(1, dt * 4); let ux = dx / d, uz = dz / d; for (const q of J.cena.vivos) { if (q === F.p || !q.obj.visible) continue; const ex = o.position.x - q.obj.position.x, ez = o.position.z - q.obj.position.z, e = Math.hypot(ex, ez); if (e < 1 && e > .01 && q !== j.p) { ux += ex / e * (1 - e) * 1.6; uz += ez / e * (1 - e) * 1.6; } } const n = Math.hypot(ux, uz) || 1, s = Math.min(d, F.vv * dt); o.position.x += ux / n * s; o.position.z += uz / n * s; o.position.y = J.alturaEm(o.position.x, o.position.z); giraPara(o, Math.atan2(ux, uz), dt * 6); F.p.vel = F.vv > 2 ? F.vv / 1.75 : F.vv / 1.37; F.p.toca('andar'); } else F.vv = 0;
+    const era = F.modo; F.modo = !cobra ? 'ronda' : oc > REPARA || (era === 'cobra' && oc > 1.6) ? 'cobra' : oc > OLHA || (era === 'olho' && oc > .8) ? 'olho' : 'ronda';
+    if (F.modo === 'cobra') { // vem para cima; quem foge e alcancado
+      if (dj > 1.95) { al = [j.x, j.z]; vel = dj > 4 || F.corre ? 3.9 : 2.3; F.corre = dj > (F.corre ? 2.6 : 4); } else { F.corre = false; F.p.vel = 1; F.p.toca(oc > GRITA ? 'apontar' : 'parado'); giraPara(o, Math.atan2(dxj, dzj), dt * 7); if (dj < 1.35) { o.position.x -= dxj / (dj || 1) * dt * .8; o.position.z -= dzj / (dj || 1) * dt * .8; } }
+      if (!F.gritou && oc > GRITA - (dj < 5 ? 1.2 : 0)) { F.gritou = true; F.frase = (J.homem ? GRITOM : GRITOS)[gi++ % 4]; F.fraseT = 3; Som.toca('grito'); if (!E.golpes && !E.avisou) dica(`O feitor está vindo. Volte ao trabalho antes que a barra encha: segure ${tecla()} perto do que está marcado.`, 6); }
+      if (oc >= BATE && dj < 2.5) { if (F.so) { j.ocio = 0; F.modo = 'ronda'; F.esp = 0; if (!F.disse) { F.disse = 1; F.p.toca('parado', .12); F.p.fazer('ergue'); F.para = 1.6; espera(1.1).then(() => F.p.parar()); fala('Luzia', 'Ele levantou o braço. Olhou em volta. E baixou.'); } } else { F.modo = 'golpe'; F.g = 0; F.erra = false; F.p.toca('parado', .12); F.p.fazer('chicotear'); } } }
+    else if (F.modo === 'olho') { // reparou: larga a ronda e chega mais perto, encarando
+      if (dj > 4.6) { al = [j.x, j.z]; vel = 1.75; } else encara(5); F.pt = null; }
+    else { // ronda: passa por quem trabalha, para, olha, segue
+      F.corre = false; if (F.para > 0) { F.para -= dt; encara(5); } else {
+        if (!F.pt) F.pt = destino(F, j); if (Math.hypot(F.pt[0] - o.position.x, F.pt[1] - o.position.z) > .35 && (F.ido = (F.ido || 0) + dt) < 22) al = F.pt; else { F.esp = (F.esp || 0) + dt; F.p.vel = 1; F.p.toca('parado'); if (F.pt[2] != null) giraPara(o, Math.atan2(F.pt[2] - o.position.x, F.pt[3] - o.position.z), dt * 4); if (F.esp > 1.9) { F.esp = F.ido = 0; F.pt = null; } } } if (oc < 1) F.gritou = false; }
+    if (al) { const dx = al[0] - o.position.x, dz = al[1] - o.position.z, d = Math.hypot(dx, dz) || 1; F.vv = (F.vv || 0) + (vel - (F.vv || 0)) * Math.min(1, dt * 4); let ux = dx / d, uz = dz / d; const fx = ux, fz = uz;
+      for (const q of J.cena.vivos) { if (q === F.p || !q.obj.visible) continue; const ex = o.position.x - q.obj.position.x, ez = o.position.z - q.obj.position.z, e = Math.hypot(ex, ez); if (e < 1 && e > .01 && q !== j.p) { ux += ex / e * (1 - e) * 1.6; uz += ez / e * (1 - e) * 1.6; } }
+      F.fura = Math.max(0, (F.fura || 0) - dt); if (!F.fura) for (const q of J.obst) { const ex = q[0] - o.position.x, ez = q[1] - o.position.z, e = Math.hypot(ex, ez), r = q[2] + .55; if (e < r && ex * fx + ez * fz > 0) { const lado = (F.lado = F.ladoT > 0 ? F.lado : (ex * fz - ez * fx > 0 ? 1 : -1)), k = (r - e) / .55; F.ladoT = .8; ux += -ez / e * -lado * k * 1.5 - ex / e * k * .5; uz += ex / e * -lado * k * 1.5 - ez / e * k * .5; } } F.ladoT = (F.ladoT || 0) - dt;
+      const n = Math.hypot(ux, uz) || 1, s = Math.min(d, F.vv * dt), x0 = o.position.x, z0 = o.position.z; o.position.x += ux / n * s; o.position.z += uz / n * s; if (!F.fura) for (const q of J.obst) { const ex = o.position.x - q[0], ez = o.position.z - q[1], e = Math.hypot(ex, ez); if (e < q[2] && e > .001) { o.position.x = q[0] + ex / e * q[2]; o.position.z = q[1] + ez / e * q[2]; } }
+      F.preso = (o.position.x - x0) * fx + (o.position.z - z0) * fz < s * .2 ? (F.preso || 0) + dt : Math.max(0, (F.preso || 0) - dt * 2); if (F.preso > .9) { F.preso = 0; F.fura = 1.6; } // cercado de pes: abre caminho entre eles
+      o.position.y = J.alturaEm(o.position.x, o.position.z); giraPara(o, Math.atan2(ux, uz), dt * 6); const cor = F.vv > 2.9; F.p.vel = cor ? F.vv / 3.3 : F.vv > 2 ? F.vv / 1.75 : F.vv / 1.37; F.p.toca(cor ? 'correr' : 'andar'); } else F.vv = 0;
   }
   const at = F.modo === 'golpe' && F.g > .1; F.ch.comp += ((at ? 2.5 : F.modo === 'cobra' ? 1.25 : .72) - F.ch.comp) * Math.min(1, dt * 7); if (dj < 30) F.ch.anda(Math.min(dt, .034), at && F.g > .5 && F.g < .72 ? AL : null, 900);
-  F.fraseT = Math.max(0, (F.fraseT || 0) - dt); const b = F.modo === 'golpe' ? 1 : F.modo === 'cobra' ? suave(REPARA - .6, BATE, oc) * .98 + .02 : 0; F.si.visible = b > 0; if (b) F.si.scale.setScalar(.25 + (b > .6 ? Math.sin(performance.now() / 90) * .04 : 0)); if (E.caiu) barra(0); else if (cobra || F.modo === 'golpe') barra(b, F.modo === 'golpe' ? 'Ele levantou o chicote' : F.fraseT > 0 ? '“' + F.frase + '”' : oc > GRITA ? 'Volte ao trabalho' : 'O feitor reparou em você', b > .62 ? 'q' : b > .3 ? 'm' : 'f'); else barra(0); pinta();
+  F.fraseT = Math.max(0, (F.fraseT || 0) - dt); const b = F.modo === 'golpe' ? 1 : F.modo === 'cobra' ? Math.min(1, Math.max(0, (oc - REPARA + 1) / (BATE - REPARA + 1))) * .98 + .02 : 0; F.si.visible = b > 0; if (b) F.si.scale.setScalar(.25 + (b > .6 ? Math.sin(performance.now() / 90) * .04 : 0)); if (E.caiu) barra(0); else if (cobra || F.modo === 'golpe') barra(b, F.modo === 'golpe' ? 'Ele levantou o chicote' : F.fraseT > 0 ? '“' + F.frase + '”' : oc > GRITA ? 'Volte ao trabalho' : 'O feitor reparou em você', b > .62 ? 'q' : b > .3 ? 'm' : 'f'); else barra(0); pinta();
 };
